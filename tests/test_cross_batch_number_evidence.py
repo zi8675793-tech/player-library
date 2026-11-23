@@ -36,6 +36,7 @@ from app.identity.matching import (
     PlayerPrototype,
     _has_conflicting_numbers,
     observed_numbers,
+    recompute_canonical,
 )
 from app.storage.database import connect
 from app.storage.dual_stream import read_dual_stream_snapshot
@@ -255,6 +256,26 @@ def _synthetic_decision(segment_id, player_id):
         0.1,
         0.5,
         {"reason": "matched_existing"},
+    )
+
+
+def test_canonical_matching_checks_combined_jersey_evidence():
+    # A single digit remains compatible with either reading in isolation.
+    # Once 27 joins the profile for 2, 23 must not join through that same digit.
+    segments = tuple(_synthetic_segment(str(clip), 1) for clip in range(1, 5))
+    features = {
+        segment.segment_id: _synthetic_feature(segment.segment_id, number)
+        for segment, number in zip(segments, (2, 27, 23, None), strict=True)
+    }
+
+    assignments, gallery, _ = recompute_canonical(segments, features, IncrementalMatcher())
+
+    anchor, compatible, conflicting, _ = (segment.segment_id for segment in segments)
+    assert assignments[anchor] == assignments[compatible]
+    assert assignments.get(conflicting) != assignments[anchor]
+    assert not any(
+        _has_conflicting_numbers(observed_numbers(player, assignments, features))
+        for player in gallery.values()
     )
 
 

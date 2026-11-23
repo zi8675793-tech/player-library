@@ -416,6 +416,10 @@ class IncrementalMatcher:
             exclude_segment=query.segment_id,
         )
         query_number = _jersey(query)
+        # A partial digit can fit multiple full readings individually. Keep
+        # the complete profile consistent before appearance or OCR weighting.
+        if query_number is not None and _has_conflicting_numbers(known | {query_number}):
+            return math.inf, "jersey_conflict"
 
         is_digit_compat = (
             min_raw_dist <= 0.15
