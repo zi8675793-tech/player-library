@@ -23,6 +23,7 @@ yields zero change points.
 
 from __future__ import annotations
 
+import math
 from collections import Counter
 from dataclasses import dataclass
 from typing import Any
@@ -58,13 +59,21 @@ class ChangePoint:
 # Offline-calibrated thresholds (dense detection sampling, top-3 per bucket).
 _SAT_WIN_SHIFT = 50.0
 _SAT_LOC_SHIFT = 50.0
-_APPEARANCE_CROSS = 0.45
-_APPEARANCE_MARGIN = 0.25
-_APPEARANCE_STEP = 0.35
+_APPEARANCE_CROSS = 0.40
+_APPEARANCE_MARGIN = 0.20
+_APPEARANCE_STEP = 0.32
 _APPEARANCE_COMPACT = 0.25
 _OCR_STRONG_CONFIDENCE = 0.8
 _OCR_WINDOW = 4
 _OCR_SUPPORT = 2
+
+# Gap thresholds
+_GAP_MIN_FRAMES = 30
+_GAP_MIN_JUMP_DIST = 80.0
+_GAP_MIN_NORM_DIST = 0.5
+_GAP_MAX_IOU = 0.15
+_GAP_APPEARANCE_DIST = 0.32
+_GAP_SAT_DIFF = 30.0
 
 
 def _digits_compatible(a: int | None, b: int | None) -> bool:
@@ -79,6 +88,101 @@ def _digits_compatible(a: int | None, b: int | None) -> bool:
     if len(sb) == 1 and len(sa) == 2 and sb in sa:
         return True
     return False
+
+
+def detect_gap_change_points(
+    rows: list[dict[str, Any]],
+    crops: list[tuple[int, np.ndarray, float]] | None = None,
+    *,
+    min_gap_frames: int = _GAP_MIN_FRAMES,
+    appearance_extractor: AppearanceExtractor | None = None,
+    jersey_extractor: JerseyNumberExtractor | None = None,
+) -> list[ChangePoint]:
+    """Detect change points caused by spatio-temporal tracking gaps (>= min_gap_frames)
+    where the target jumps in court position or visual appearance/color."""
+    if len(rows) < 2:
+        return []
+
+    sorted_rows = sorted(rows, key=lambda r: r["frame_idx"])
+    sorted_crops = sorted(crops, key=lambda c: c[0]) if crops else []
+
+    cps: list[ChangePoint] = []
+    for i in range(len(sorted_rows) - 1):
+        r1, r2 = sorted_rows[i], sorted_rows[i + 1]
+        f1, f2 = r1["frame_idx"], r2["frame_idx"]
+        gap = f2 - f1 - 1
+        if gap < min_gap_frames:
+            continue
+
+        b1, b2 = r1["bbox_xyxy"], r2["bbox_xyxy"]
+        c1 = ((b1[0] + b1[2]) / 2.0, (b1[1] + b1[3]) / 2.0)
+        c2 = ((b2[0] + b2[2]) / 2.0, (b2[1] + b2[3]) / 2.0)
+        dist_px = math.hypot(c2[0] - c1[0], c2[1] - c1[1])
+        h_avg = ((b1[3] - b1[1]) + (b2[3] - b2[1])) / 2.0
+        norm_dist = dist_px / max(h_avg, 1.0)
+
+        ix1, iy1 = max(b1[0], b2[0]), max(b1[1], b2[1])
+        ix2, iy2 = min(b1[2], b2[2]), min(b1[3], b2[3])
+        inter = max(0.0, ix2 - ix1) * max(0.0, iy2 - iy1)
+        a1 = (b1[2] - b1[0]) * (b1[3] - b1[1])
+        a2 = (b2[2] - b2[0]) * (b2[3] - b2[1])
+        iou = inter / (a1 + a2 - inter + 1e-6)
+
+        spatial_jump = (
+            dist_px >= _GAP_MIN_JUMP_DIST or norm_dist >= _GAP_MIN_NORM_DIST
+        ) and iou <= _GAP_MAX_IOU
+
+        d_cos = 0.0
+        d_sat = 0.0
+        ocr_conflict = False
+        num1, num2 = None, None
+
+        if sorted_crops and appearance_extractor:
+            left_crops = [c for c in sorted_crops if c[0] <= f1]
+            right_crops = [c for c in sorted_crops if c[0] >= f2]
+            if left_crops and right_crops:
+                c_left = max(left_crops, key=lambda c: c[0])
+                c_right = min(right_crops, key=lambda c: c[0])
+                rgb_l = cv2.cvtColor(c_left[1], cv2.COLOR_BGR2RGB)
+                rgb_r = cv2.cvtColor(c_right[1], cv2.COLOR_BGR2RGB)
+                emb_l = appearance_extractor.extract(rgb_l).vector
+                emb_r = appearance_extractor.extract(rgb_r).vector
+                d_cos = 1.0 - float(emb_l @ emb_r)
+                sat_l, _ = _extract_torso_hsv_metrics(c_left[1])
+                sat_r, _ = _extract_torso_hsv_metrics(c_right[1])
+                d_sat = abs(sat_l - sat_r)
+                if jersey_extractor:
+                    pred_l = jersey_extractor.extract(rgb_l)
+                    pred_r = jersey_extractor.extract(rgb_r)
+                    num1, num2 = pred_l.number, pred_r.number
+                    if num1 is not None and num2 is not None and not _digits_compatible(num1, num2):
+                        ocr_conflict = True
+
+        # Negative guard: if position did NOT jump (dist_px < 50, iou >= 0.3)
+        # and appearance is consistent (d_cos < 0.30) without OCR conflict: DO NOT SPLIT
+        if not spatial_jump and iou >= 0.30 and d_cos < 0.30 and not ocr_conflict:
+            continue
+
+        if spatial_jump or d_cos >= _GAP_APPEARANCE_DIST or d_sat >= _GAP_SAT_DIFF or ocr_conflict:
+            cps.append(
+                ChangePoint(
+                    left_frame=f1,
+                    right_frame=f2,
+                    transition_start=f1,
+                    transition_end=f2,
+                    d_step=d_cos,
+                    d_sat=d_sat,
+                    chi2=0.0,
+                    d_cross=d_cos,
+                    margin=0.0,
+                    reason=(
+                        f"gap_split:frames={gap},dist={dist_px:.1f},iou={iou:.2f},d_cos={d_cos:.3f}"
+                    ),
+                    left_number=num1,
+                    right_number=num2,
+                )
+            )
+    return cps
 
 
 def _extract_torso_hsv_metrics(bgr: np.ndarray) -> tuple[float, np.ndarray]:
@@ -142,8 +246,9 @@ def _dominant_number(window_votes: list[tuple[int, int | None, float]]) -> tuple
 def detect_track_change_points(
     crops: list[tuple[int, np.ndarray, float]],
     *,
-    min_track_duration: int = 300,
-    min_subsegment_duration: int = 120,
+    rows: list[dict[str, Any]] | None = None,
+    min_track_duration: int = 60,
+    min_subsegment_duration: int = 20,
     appearance_extractor: AppearanceExtractor | None = None,
     jersey_extractor: JerseyNumberExtractor | None = None,
 ) -> list[ChangePoint]:
@@ -151,6 +256,9 @@ def detect_track_change_points(
 
     Args:
         crops: List of tuples (frame_idx, bgr_crop, quality_score); any order.
+        rows: Optional raw track observation dictionaries from tracking data.
+            When provided, spatio-temporal gap discontinuities (>= 30 frames) are
+            checked alongside visual evidence.
         min_track_duration: Minimum total frame span of track to be eligible for splitting.
         min_subsegment_duration: Minimum frame span required for subsegments.
         appearance_extractor: Optional shared AppearanceExtractor instance.
@@ -161,13 +269,30 @@ def detect_track_change_points(
     Returns:
         List of validated ChangePoint instances, deterministic for equal input.
     """
-    if len(crops) < 4:
-        return []
+    sorted_crops = sorted(crops, key=lambda c: c[0]) if crops else []
 
-    sorted_crops = sorted(crops, key=lambda c: c[0])
-    total_span = sorted_crops[-1][0] - sorted_crops[0][0]
+    # 1. Spatio-temporal gap change points from raw observation rows
+    gap_cps: list[ChangePoint] = []
+    if rows is not None and len(rows) >= 2:
+        gap_cps = detect_gap_change_points(
+            rows,
+            crops=crops,
+            appearance_extractor=appearance_extractor,
+            jersey_extractor=jersey_extractor,
+        )
+
+    # If insufficient crops for appearance windowing, return gap change points
+    if len(sorted_crops) < 4:
+        return gap_cps
+
+    track_start = rows[0]["frame_idx"] if rows else sorted_crops[0][0]
+    track_end = rows[-1]["frame_idx"] if rows else sorted_crops[-1][0]
+    total_span = track_end - track_start
     if total_span < min_track_duration:
-        return []
+        return gap_cps
+
+    # Adaptive subsegment span based on track duration
+    eff_subsegment = min(min_subsegment_duration, max(15, total_span // 5))
 
     extractor = appearance_extractor if appearance_extractor is not None else AppearanceExtractor()
 
@@ -196,13 +321,22 @@ def detect_track_change_points(
     ocr_votes = [(r["frame"], r["number"], r["confidence"]) for r in crop_records]
     candidates: list[ChangePoint] = []
 
+    # Pre-extract confident OCR timeline across whole track
+    all_ocr = [
+        (r["frame"], r["number"])
+        for r in crop_records
+        if r["number"] is not None and r["confidence"] >= _OCR_STRONG_CONFIDENCE
+    ]
+    best_ocr_candidate: tuple | None = None
+    best_ocr_score = -1.0
+
     for i in range(n - 1):
         f1, f2 = crop_records[i]["frame"], crop_records[i + 1]["frame"]
 
         # Ensure enough margin from start and end
-        if f1 - sorted_crops[0][0] < min_subsegment_duration:
+        if f1 - track_start < eff_subsegment:
             continue
-        if sorted_crops[-1][0] - f2 < min_subsegment_duration:
+        if track_end - f2 < eff_subsegment:
             continue
 
         d_step = 1.0 - float(crop_records[i]["emb"] @ crop_records[i + 1]["emb"])
@@ -211,8 +345,6 @@ def detect_track_change_points(
         chi2 = float(0.5 * np.sum(((h1 - h2) ** 2) / (h1 + h2 + 1e-6)))
 
         # Sliding window cross-distance and margin
-        # Left window: up to 3 crops up to i
-        # Right window: up to 3 crops starting at i+1
         L_embs = [crop_records[j]["emb"] for j in range(max(0, i - 2), i + 1)]
         R_embs = [crop_records[j]["emb"] for j in range(i + 1, min(n, i + 4))]
 
@@ -255,16 +387,11 @@ def detect_track_change_points(
         loc_R = [r["sat"] for r in crop_records[i + 1 : min(n, i + 3)]]
         d_sat_loc = abs(float(np.mean(loc_L)) - float(np.mean(loc_R)))
 
-        # Sustained-regime guard anchored on the local 2-frame means (a single
-        # boundary crop may be a lighting outlier). Brief flickers and
-        # momentary tracker glitches do not qualify as identity switches.
         anchor_L, anchor_R = float(np.mean(loc_L)), float(np.mean(loc_R))
         left_regime = _sustained_regime(
-            list(reversed(crop_records[: i + 1])), anchor_L, anchor_R, min_subsegment_duration
+            list(reversed(crop_records[: i + 1])), anchor_L, anchor_R, eff_subsegment
         )
-        right_regime = _sustained_regime(
-            crop_records[i + 1 :], anchor_R, anchor_L, min_subsegment_duration
-        )
+        right_regime = _sustained_regime(crop_records[i + 1 :], anchor_R, anchor_L, eff_subsegment)
 
         is_cp = False
         reasons: list[str] = []
@@ -272,8 +399,7 @@ def detect_track_change_points(
         right_number: int | None = None
         ocr_purity = 0.0
 
-        # Trigger 1: sustained global saturation regime shift with positive
-        # margin. Both sides must persist as stable color regimes.
+        # Trigger 1: sustained global saturation regime shift with positive margin.
         if (
             d_sat_win >= _SAT_WIN_SHIFT
             and d_cross >= 0.35
@@ -296,9 +422,7 @@ def detect_track_change_points(
             is_cp = True
             reasons.append(f"local_sat_step={d_sat_loc:.1f},d_cross={d_cross:.3f}")
 
-        # Trigger 3: same-color appearance shift. No saturation requirement:
-        # same-team switches keep the jersey color, so only OSNet geometry
-        # (cross distance, margin, step, compactness) may witness the switch.
+        # Trigger 3: same-color appearance shift.
         if (
             d_cross >= _APPEARANCE_CROSS
             and margin >= _APPEARANCE_MARGIN
@@ -310,11 +434,7 @@ def detect_track_change_points(
                 f"appearance_shift=d_cross{d_cross:.3f},margin{margin:.3f},step{d_step:.3f}"
             )
 
-        # Trigger 4: per-crop OCR number timeline. Two stable regions must vote
-        # incompatible strong numbers, each supported by >= 2 frames spanning
-        # at least min_subsegment_duration (a brief glimpse is not a regime).
-        # A large color step additionally requires sustained regimes on both
-        # sides, so momentary tracker glitches cannot split on OCR alone.
+        # Trigger 4: local window per-crop OCR number timeline.
         left_window = ocr_votes[max(0, i - _OCR_WINDOW + 1) : i + 1]
         right_window = ocr_votes[i + 1 : i + 1 + _OCR_WINDOW]
         ln, lc = _dominant_number(left_window)
@@ -333,11 +453,7 @@ def detect_track_change_points(
             span_left = max(left_frames) - min(left_frames) if left_frames else 0
             span_right = max(right_frames) - min(right_frames) if right_frames else 0
             glitch_veto = d_sat_loc >= _SAT_LOC_SHIFT and not (left_regime and right_regime)
-            if (
-                span_left >= min_subsegment_duration
-                and span_right >= min_subsegment_duration
-                and not glitch_veto
-            ):
+            if span_left >= eff_subsegment and span_right >= eff_subsegment and not glitch_veto:
                 is_cp = True
                 left_number, right_number = ln, rn
                 ocr_purity = lc / len(left_window) + rc / len(right_window)
@@ -346,9 +462,35 @@ def detect_track_change_points(
                     f"spanL={span_left},spanR={span_right}"
                 )
 
+        # Trigger 5: Whole-track segmented OCR timeline shift with appearance boundary.
+        left_all = [num for f, num in all_ocr if f <= f1]
+        right_all = [num for f, num in all_ocr if f >= f2]
+        c_l = Counter(left_all)
+        c_r = Counter(right_all)
+        if c_l and c_r:
+            top_l = c_l.most_common(1)[0][0]
+            top_r = c_r.most_common(1)[0][0]
+            if not _digits_compatible(top_l, top_r) and c_l[top_r] == 0 and c_r[top_l] == 0:
+                if d_step >= 0.20 or d_cross >= 0.25:
+                    score = (d_step + margin + d_cross) + (c_l[top_l] + c_r[top_r])
+                    if score > best_ocr_score:
+                        best_ocr_score = score
+                        best_ocr_candidate = (
+                            f1,
+                            f2,
+                            d_step,
+                            d_sat,
+                            chi2,
+                            d_cross,
+                            margin,
+                            d_sat_win,
+                            d_sat_loc,
+                            top_l,
+                            top_r,
+                            float(c_l[top_l] + c_r[top_r]),
+                        )
+
         if is_cp:
-            # Transition safety buffer: frames strictly between f1 and f2 are
-            # ambiguous; they become their own pending subsegment downstream.
             candidates.append(
                 ChangePoint(
                     left_frame=f1,
@@ -369,23 +511,85 @@ def detect_track_change_points(
                 )
             )
 
-    # Filter candidates: within min_subsegment_duration keep the strongest by
-    # (OCR purity, margin + cross distance, earlier boundary) — fully
-    # deterministic tie-breaking.
-    if not candidates:
+    # Include optimal whole-track OCR switch candidate if not already covered
+    if best_ocr_candidate is not None:
+        (
+            bf1,
+            bf2,
+            bd_step,
+            bd_sat,
+            bchi2,
+            bd_cross,
+            bmargin,
+            bd_sat_win,
+            bd_sat_loc,
+            btop_l,
+            btop_r,
+            bpurity,
+        ) = best_ocr_candidate
+        found = False
+        for idx, cp in enumerate(candidates):
+            if cp.left_frame == bf1 and cp.right_frame == bf2:
+                candidates[idx] = ChangePoint(
+                    left_frame=cp.left_frame,
+                    right_frame=cp.right_frame,
+                    transition_start=cp.transition_start,
+                    transition_end=cp.transition_end,
+                    d_step=cp.d_step,
+                    d_sat=cp.d_sat,
+                    chi2=cp.chi2,
+                    d_cross=cp.d_cross,
+                    margin=cp.margin,
+                    d_sat_win=cp.d_sat_win,
+                    d_sat_loc=cp.d_sat_loc,
+                    reason=f"{cp.reason};ocr_whole_track_switch={btop_l}->{btop_r},d_step={bd_step:.3f}",
+                    left_number=btop_l if cp.left_number is None else cp.left_number,
+                    right_number=btop_r if cp.right_number is None else cp.right_number,
+                    ocr_purity=max(cp.ocr_purity, bpurity),
+                )
+                found = True
+                break
+        if not found:
+            candidates.append(
+                ChangePoint(
+                    left_frame=bf1,
+                    right_frame=bf2,
+                    transition_start=bf1,
+                    transition_end=bf2,
+                    d_step=bd_step,
+                    d_sat=bd_sat,
+                    chi2=bchi2,
+                    d_cross=bd_cross,
+                    margin=bmargin,
+                    d_sat_win=bd_sat_win,
+                    d_sat_loc=bd_sat_loc,
+                    reason=f"ocr_whole_track_switch={btop_l}->{btop_r},d_step={bd_step:.3f}",
+                    left_number=btop_l,
+                    right_number=btop_r,
+                    ocr_purity=bpurity,
+                )
+            )
+
+    # Merge gap-based and appearance/OCR change points
+    all_cps = gap_cps + candidates
+    if not all_cps:
         return []
+
+    all_cps.sort(key=lambda cp: cp.transition_start)
 
     def strength(cp: ChangePoint) -> tuple[float, float, int]:
         return (cp.ocr_purity, cp.margin + cp.d_cross, -cp.left_frame)
 
     filtered: list[ChangePoint] = []
-    for cp in candidates:
+    for cp in all_cps:
         if not filtered:
             filtered.append(cp)
         else:
             prev = filtered[-1]
-            if cp.left_frame - prev.right_frame < min_subsegment_duration:
-                if strength(cp) > strength(prev):
+            if cp.left_frame - prev.right_frame < eff_subsegment:
+                if "gap_split" in cp.reason:
+                    filtered[-1] = cp
+                elif "gap_split" not in prev.reason and strength(cp) > strength(prev):
                     filtered[-1] = cp
             else:
                 filtered.append(cp)

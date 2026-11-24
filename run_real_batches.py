@@ -246,10 +246,12 @@ def load_clip(
             ranked = sorted(per_bucket[bucket], key=lambda x: (-x[0], x[1]))[:3]
             detection_crops.extend((f_idx, bgr, q) for q, f_idx, bgr in ranked)
         change_points = []
-        if len(detection_crops) >= 4 and (rows[-1]["frame_idx"] - rows[0]["frame_idx"] >= 300):
+        if len(rows) >= 3:
             change_points = detect_track_change_points(
                 detection_crops,
-                min_track_duration=300,
+                rows=rows,
+                min_track_duration=60,
+                min_subsegment_duration=20,
                 appearance_extractor=appearance_extractor,
                 jersey_extractor=jersey_extractor,
             )
