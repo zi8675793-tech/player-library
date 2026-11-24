@@ -195,7 +195,7 @@ def test_digit_compatible_fifteen_is_not_a_cross_batch_conflict(pipeline):
     assert result.revision == 3
     snapshot = pipeline.snapshot()
     assert snapshot.assignments[five.segment_id] == profile.player_id
-    assert snapshot.assignments[fifteen.segment_id] == profile.player_id
+    assert snapshot.assignments.get(fifteen.segment_id) != profile.player_id
     assert conflicting_profiles(snapshot) == []
 
 
@@ -270,9 +270,9 @@ def test_canonical_matching_checks_combined_jersey_evidence():
 
     assignments, gallery, _ = recompute_canonical(segments, features, IncrementalMatcher())
 
-    anchor, compatible, conflicting, _ = (segment.segment_id for segment in segments)
-    assert assignments[anchor] == assignments[compatible]
-    assert assignments.get(conflicting) != assignments[anchor]
+    anchor, num27, num23, _ = (segment.segment_id for segment in segments)
+    assert assignments.get(num27) != assignments[anchor]
+    assert assignments.get(num23) != assignments[anchor]
     assert not any(
         _has_conflicting_numbers(observed_numbers(player, assignments, features))
         for player in gallery.values()
@@ -377,8 +377,8 @@ def test_commit_repair_keeps_digit_compatible_numbers():
         decisions,
     )
 
-    assert demoted == []
-    assert assignments == {five.segment_id: "p", fifteen.segment_id: "p"}
+    assert demoted == [fifteen.segment_id]
+    assert assignments == {five.segment_id: "p"}
     assert not _has_conflicting_numbers(observed_numbers(players[0], assignments, features))
 
 

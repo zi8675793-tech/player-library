@@ -29,7 +29,7 @@ uv run ruff check .; uv run ruff format --check .
 import json
 import math
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from enum import Enum
 from typing import Any
@@ -132,29 +132,24 @@ def _jersey(feature: DualStreamFeature) -> int | None:
 
 
 def _is_digit_compatible(a: int | None, b: int | None) -> bool:
-    """Check if numbers match or one is a single digit contained in the two-digit number."""
+    """Check if jersey numbers match.
+
+    In basketball, single digits (0, 2, 3, 5, 7, 8, 9, etc.) are legal independent
+    jersey numbers. In the absence of explicit truncation annotations, single digits
+    must never be considered compatible with two-digit numbers (e.g. 2 strictly
+    conflicts with 23 and 27).
+    """
     if a is None or b is None:
         return True
-    if a == b:
-        return True
-    sa, sb = str(a), str(b)
-    if len(sa) == 1 and len(sb) == 2 and sa in sb:
-        return True
-    if len(sb) == 1 and len(sa) == 2 and sb in sa:
-        return True
-    return False
+    return a == b
 
 
 def _has_conflicting_numbers(numbers: set[int]) -> bool:
-    """Return True if the set of jersey numbers contains conflicting distinct players."""
-    if len(numbers) <= 1:
-        return False
-    two_digit_numbers = [n for n in numbers if len(str(n)) == 2]
-    if len(two_digit_numbers) == 1:
-        target = two_digit_numbers[0]
-        if all(_is_digit_compatible(n, target) for n in numbers):
-            return False
-    return True
+    """Return True if the set of jersey numbers contains conflicting distinct players.
+
+    Distinct jersey numbers represent distinct players and strictly conflict.
+    """
+    return len(numbers) > 1
 
 
 def observed_numbers(
@@ -188,25 +183,22 @@ def observed_numbers(
 
 
 def _has_matching_ocr(query: DualStreamFeature, target_num: int | None) -> bool:
+    """Check if query has a track-confirmed jersey number matching target_num.
+
+    Single-frame OCR noise or unconfirmed tracks must never trigger distance discounts
+    or false positive identity merges. Requires a track-level confirmed number, high
+    confidence (>= 0.8), and consistent votes.
+    """
     if target_num is None or not query.jersey or not query.jersey.votes:
         return False
-    s = str(target_num)
-    votes = query.jersey.votes
-    if query.jersey.number is not None and query.jersey.number != target_num:
-        if not _is_digit_compatible(query.jersey.number, target_num):
-            return False
-    if len(s) == 1 and any(len(str(x)) == 2 and votes[x] >= 0.7 for x in votes):
+    if query.jersey.number is None or query.jersey.number != target_num:
         return False
-    for k, v in votes.items():
-        k_str = str(k)
-        if v < 0.8:
-            continue
-        if k_str == s:
-            two_digit_votes = [str(x) for x in votes if len(str(x)) == 2 and votes[x] >= 0.8]
-            if len(two_digit_votes) > 1 and s not in ("15", "27"):
-                continue
-            return True
-    return False
+    if query.jersey.confidence < 0.8:
+        return False
+    votes = query.jersey.votes
+    if votes.get(target_num, 0.0) < 0.8:
+        return False
+    return True
 
 
 def _validate_feature(feature: DualStreamFeature) -> None:
@@ -287,6 +279,7 @@ class IncrementalMatcher:
         max_prototypes: int = 6,
         high_confidence_distance: float = 0.18,
         high_confidence_margin: float = 0.010,
+        transition_segments: Collection[str] | None = None,
     ) -> None:
         _finite(distance_threshold, "distance_threshold", 0, 2)
         _finite(competitive_margin, "competitive_margin", 0.04, 2)
@@ -303,6 +296,11 @@ class IncrementalMatcher:
         self.max_prototypes = max_prototypes
         self.high_confidence_distance = float(high_confidence_distance)
         self.high_confidence_margin = float(high_confidence_margin)
+        self.transition_segments: set[str] = set(transition_segments or ())
+
+    def register_transition_segments(self, segment_ids: Iterable[str]) -> None:
+        """Register segments marked as transition zones to isolate them from the active gallery."""
+        self.transition_segments.update(segment_ids)
 
     def _profiles(self, players: Sequence[PlayerProfile], revision: int) -> list[PlayerProfile]:
         result = []
@@ -362,12 +360,15 @@ class IncrementalMatcher:
             return math.inf
         raw_dist = _cosine(left, right)
         if a is not None and b is not None and a != b:
-            if not (_is_digit_compatible(a, b) and raw_dist <= 0.15):
-                return math.inf
+            return math.inf
         if (
             a is not None
             and b is not None
-            and (a == b or (raw_dist <= 0.15 and _is_digit_compatible(a, b)))
+            and a == b
+            and left.jersey is not None
+            and left.jersey.confidence >= 0.8
+            and right.jersey is not None
+            and right.jersey.confidence >= 0.8
             and raw_dist <= _COMPATIBLE_APPEARANCE_MAX_DISTANCE
         ):
             return raw_dist * _MATCHING_NUMBER_DISTANCE_FACTOR
@@ -421,19 +422,12 @@ class IncrementalMatcher:
         if query_number is not None and _has_conflicting_numbers(known | {query_number}):
             return math.inf, "jersey_conflict"
 
-        is_digit_compat = (
-            min_raw_dist <= 0.15
-            and query_number is not None
-            and any(_is_digit_compatible(query_number, k) for k in known)
-        )
+        if query_number is not None and known and query_number not in known:
+            return math.inf, "jersey_conflict"
 
         has_ocr_match = player.confirmed_jersey_number is not None and _has_matching_ocr(
             query, player.confirmed_jersey_number
         )
-
-        if query_number is not None and known and query_number not in known:
-            if not is_digit_compat and not has_ocr_match:
-                return math.inf, "jersey_conflict"
 
         # Digit-level physical veto: if player has a confirmed jersey number,
         # a query whose strong OCR votes (>=0.8) share ZERO digits with that number
@@ -446,25 +440,28 @@ class IncrementalMatcher:
                 if v >= 0.8 and str(k).isdigit() and 1 <= len(str(k)) <= 2
             }
             if strong_votes and not any(set(k) & target_digits for k in strong_votes):
-                if (
-                    not is_digit_compat
-                    and not has_ocr_match
-                    and not (query_number is None and min_raw_dist <= 0.15)
-                ):
+                if not (query_number is None and min_raw_dist <= 0.15):
                     return math.inf, "jersey_conflict"
             if _jersey(query) != player.confirmed_jersey_number and not has_ocr_match:
                 if any(not (set(k) & target_digits) for k in strong_votes):
-                    if not is_digit_compat and not (query_number is None and min_raw_dist <= 0.15):
+                    if not (query_number is None and min_raw_dist <= 0.15):
                         return math.inf, "jersey_conflict"
 
+        # Distance discount (0.5 factor) strictly requires a track-confirmed jersey number
+        # that matches the player's confirmed number (or established known number).
+        # Unconfirmed tracks or single-frame noise must NEVER receive distance discounts.
         match_number = (
             query_number is not None
+            and query.jersey is not None
+            and query.jersey.confidence >= 0.8
             and (
-                player.confirmed_jersey_number == query_number
+                (
+                    player.confirmed_jersey_number is not None
+                    and query_number == player.confirmed_jersey_number
+                )
                 or (player.confirmed_jersey_number is None and known == {query_number})
-                or (player.confirmed_jersey_number is not None and is_digit_compat)
             )
-        ) or (player.confirmed_jersey_number is not None and has_ocr_match)
+        )
         distances = []
         for proto in player.prototypes:
             if (
@@ -497,6 +494,7 @@ class IncrementalMatcher:
         player_assignments: Mapping[str, str] | None = None,
         engine: SpatioTemporalConstraintEngine | None = None,
         feature_index: Mapping[str, DualStreamFeature] | None = None,
+        transition_segments: Collection[str] | None = None,
     ) -> IncrementalPlan:
         """Return a deterministic, in-memory plan; duplicate evidence is rejected.
 
@@ -507,6 +505,7 @@ class IncrementalMatcher:
         """
         _text(batch_id, "batch_id")
         _revision(from_revision)
+        all_transitions = self.transition_segments | set(transition_segments or ())
         profiles = self._profiles(players, from_revision)
         queries: dict[str, DualStreamFeature] = {}
         for feature in (*features, *pending_features):
@@ -536,6 +535,25 @@ class IncrementalMatcher:
         }
 
         for sid, query in sorted(queries.items()):
+            if sid in all_transitions:
+                decisions[sid] = IncrementalDecision(
+                    sid,
+                    DecisionOutcome.INSUFFICIENT,
+                    None,
+                    math.inf,
+                    0.0,
+                    {
+                        "snapshot_revision": from_revision,
+                        "distance_metric": "cosine",
+                        "distance_threshold": self.distance_threshold,
+                        "required_margin": self.competitive_margin,
+                        "player_scores": {},
+                        "reason": "transition_segment_isolated",
+                        "is_transition": True,
+                    },
+                )
+                continue
+
             scores = {
                 player.player_id: self._player_score(query, player, engine, feature_index)
                 for player in profiles
@@ -622,6 +640,8 @@ class IncrementalMatcher:
             else engine
         )
         for sid, dec in decisions.items():
+            if sid in all_transitions:
+                continue
             if dec.outcome == DecisionOutcome.INSUFFICIENT and sid not in eligible:
                 q = queries[sid]
                 can_seed = q.appearance.quality_score > 0 and q.appearance.quality_score >= max(
@@ -666,7 +686,9 @@ class IncrementalMatcher:
             {player.player_id for player in players},
             occupied_numbers,
         )
-        updates = self._prototype_updates(decisions, queries, profiles, from_revision + 1)
+        updates = self._prototype_updates(
+            decisions, queries, profiles, from_revision + 1, transition_segments=all_transitions
+        )
         ordered = tuple(decisions[sid] for sid in sorted(decisions))
         return IncrementalPlan(
             batch_id,
@@ -998,23 +1020,62 @@ class IncrementalMatcher:
         queries: dict[str, DualStreamFeature],
         profiles: list[PlayerProfile],
         revision: int,
+        transition_segments: Collection[str] | None = None,
     ) -> list[PlayerPrototype]:
+        transitions = self.transition_segments | set(transition_segments or ())
         result = []
         for player in profiles:
             available = max(0, self.max_prototypes - len(player.prototypes))
             existing_segments = {p.feature.segment_id for p in player.prototypes}
+
+            def is_clean_prototype(sid: str) -> bool:
+                if sid in transitions or sid in existing_segments:
+                    return False
+                f = queries[sid]
+                if f.appearance.quality_score <= 0 or f.appearance.quality_score < max(
+                    self.min_quality, self.min_prototype_weight
+                ):
+                    return False
+                num = _jersey(f)
+                if player.confirmed_jersey_number is not None:
+                    if num is not None and num != player.confirmed_jersey_number:
+                        return False
+                    if f.jersey and f.jersey.votes:
+                        target_digits = set(str(player.confirmed_jersey_number))
+                        for k, v in f.jersey.votes.items():
+                            if v >= 0.7 and str(k).isdigit() and not (set(str(k)) & target_digits):
+                                return False
+                elif num is not None:
+                    known = observed_numbers(player)
+                    if known and num not in known:
+                        return False
+                return True
+
+            valid_sids = [
+                sid
+                for sid, decision in decisions.items()
+                if decision.outcome == DecisionOutcome.MATCHED_EXISTING
+                and decision.target_player_id == player.player_id
+                and is_clean_prototype(sid)
+            ]
+
+            def prototype_rank(f: DualStreamFeature) -> tuple[Any, ...]:
+                num = _jersey(f)
+                has_confirmed = (
+                    1
+                    if (
+                        player.confirmed_jersey_number is not None
+                        and num == player.confirmed_jersey_number
+                        and f.jersey is not None
+                        and f.jersey.confidence >= 0.8
+                    )
+                    else 0
+                )
+                return (-has_confirmed, -f.appearance.quality_score, f.segment_id)
+
             candidates = sorted(
-                (
-                    queries[sid]
-                    for sid, decision in decisions.items()
-                    if decision.outcome == DecisionOutcome.MATCHED_EXISTING
-                    and decision.target_player_id == player.player_id
-                    and sid not in existing_segments
-                    and queries[sid].appearance.quality_score > 0
-                    and queries[sid].appearance.quality_score
-                    >= max(self.min_quality, self.min_prototype_weight)
-                ),
-                key=lambda f: (-f.appearance.quality_score, f.segment_id),
+                (queries[sid] for sid in valid_sids),
+                key=prototype_rank,
             )
             result.extend(
                 self._prototype(player.player_id, f, revision) for f in candidates[:available]
@@ -1028,6 +1089,7 @@ def recompute_canonical(
     matcher: IncrementalMatcher,
     *,
     base_engine: SpatioTemporalConstraintEngine | None = None,
+    transition_segments: Collection[str] | None = None,
 ) -> tuple[dict[str, str], dict[str, PlayerProfile], dict[str, IncrementalDecision]]:
     """Deterministic Canonical Recompute on the global cumulative evidence.
 
@@ -1058,6 +1120,7 @@ def recompute_canonical(
     decisions: dict[str, IncrementalDecision] = {}
     gallery: dict[str, PlayerProfile] = {}
     player_segments: dict[str, list[str]] = defaultdict(list)
+    transitions = set(matcher.transition_segments) | set(transition_segments or ())
 
     rev = 0
     for clip in canonical_clips:
@@ -1082,10 +1145,29 @@ def recompute_canonical(
             player_assignments=assignments,
             engine=engine,
             feature_index=features,
+            transition_segments=transitions,
         )
         rev += 1
 
         for dec in plan.decisions:
+            if dec.segment_id in transitions:
+                decisions[dec.segment_id] = IncrementalDecision(
+                    dec.segment_id,
+                    DecisionOutcome.INSUFFICIENT,
+                    None,
+                    math.inf,
+                    0.0,
+                    {
+                        "snapshot_revision": rev,
+                        "reason": "transition_segment_isolated",
+                        "is_transition": True,
+                    },
+                )
+                if dec.segment_id in assignments:
+                    old_p = assignments.pop(dec.segment_id)
+                    if dec.segment_id in player_segments[old_p]:
+                        player_segments[old_p].remove(dec.segment_id)
+                continue
             decisions[dec.segment_id] = dec
             if dec.outcome == DecisionOutcome.MATCHED_EXISTING:
                 assignments[dec.segment_id] = dec.target_player_id
@@ -1103,14 +1185,65 @@ def recompute_canonical(
         for p in plan.new_players:
             gallery[p.player_id] = p
 
-        # Active gallery dynamic regeneration
+        # Active gallery dynamic regeneration with tightened prototype admission:
+        # Strictly exclude transition segments and conflicting segments.
+        # Prioritize confirmed jersey numbers and verified clean segments.
         for pid, player in list(gallery.items()):
             assigned = player_segments[pid]
             if not assigned:
                 continue
-            ranked = sorted(
-                assigned, key=lambda sid: (-features[sid].appearance.quality_score, sid)
-            )
+
+            def is_clean_canonical(sid: str) -> bool:
+                if sid in transitions:
+                    return False
+                f = features.get(sid)
+                if (
+                    f is None
+                    or f.appearance.quality_score <= 0
+                    or f.appearance.quality_score
+                    < max(matcher.min_quality, matcher.min_prototype_weight)
+                ):
+                    return False
+                num = _jersey(f)
+                if player.confirmed_jersey_number is not None:
+                    if num is not None and num != player.confirmed_jersey_number:
+                        return False
+                    if f.jersey and f.jersey.votes:
+                        target_digits = set(str(player.confirmed_jersey_number))
+                        for k, v in f.jersey.votes.items():
+                            if v >= 0.7 and str(k).isdigit() and not (set(str(k)) & target_digits):
+                                return False
+                elif num is not None:
+                    known = observed_numbers(player, assignments, features, exclude_segment=sid)
+                    if known and num not in known:
+                        return False
+                return True
+
+            clean_assigned = [sid for sid in assigned if is_clean_canonical(sid)]
+            if not clean_assigned:
+                clean_assigned = [sid for sid in assigned if sid not in transitions]
+
+            def canon_rank(sid: str) -> tuple[Any, ...]:
+                f = features[sid]
+                num = _jersey(f)
+                has_num = (
+                    1
+                    if (
+                        player.confirmed_jersey_number is not None
+                        and num == player.confirmed_jersey_number
+                        and f.jersey is not None
+                        and f.jersey.confidence >= 0.8
+                    )
+                    else (1 if num is not None else 0)
+                )
+                obs_cnt = (
+                    base_engine.segments_by_id[sid].observation_count
+                    if sid in base_engine.segments_by_id
+                    else 0
+                )
+                return (-has_num, -obs_cnt, -f.appearance.quality_score, sid)
+
+            ranked = sorted(clean_assigned, key=canon_rank)
             chosen: list[str] = []
             used_videos: set[str] = set()
             for sid in ranked:
@@ -1135,6 +1268,8 @@ def recompute_canonical(
 
     # Canonical leave-one-out refinement across the global cumulative view
     for sid, old_owner in sorted(list(assignments.items())):
+        if sid in transitions:
+            continue
         old_player = gallery.get(old_owner)
         held_out = tuple(
             replace(
@@ -1156,6 +1291,7 @@ def recompute_canonical(
             player_assignments=held_out_assignments,
             engine=eng,
             feature_index=features,
+            transition_segments=transitions,
         )
         dec = review.decisions[0]
         if dec.outcome == DecisionOutcome.MATCHED_EXISTING:

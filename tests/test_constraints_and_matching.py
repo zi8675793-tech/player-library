@@ -1018,8 +1018,8 @@ def test_physical_number_occupied_does_not_bypass_separation():
     assert len(result.new_players) == 0
 
 
-def test_subdigit_containment_matches_existing_player_under_strong_affinity():
-    """OSNet / 15: Candidate with single-digit '5' matches player '15' when appearance distance <= 0.12."""
+def test_subdigit_containment_vetoed_even_under_strong_affinity():
+    """Single-digit '5' strictly conflicts with '15' even when appearance distance <= 0.12."""
     old = segment("v_15")
     player_15 = profile(
         prototype(feature(old, number=15, distance=0.0), player_id="player_15"),
@@ -1029,8 +1029,12 @@ def test_subdigit_containment_matches_existing_player_under_strong_affinity():
     q = segment("v_5")
     query_5 = feature(q, number=5, distance=0.06)
     result = plan([query_5], [player_15], segments=[old, q])
-    assert result.decisions[0].outcome == DecisionOutcome.MATCHED_EXISTING
-    assert result.decisions[0].target_player_id == player_15.player_id
+    assert result.decisions[0].outcome != DecisionOutcome.MATCHED_EXISTING
+    assert result.decisions[0].target_player_id != player_15.player_id
+    assert (
+        result.decisions[0].evidence["player_scores"][player_15.player_id]["blocked_by"]
+        == "jersey_conflict"
+    )
 
 
 def test_subdigit_containment_vetoed_when_appearance_is_not_strongly_affine():

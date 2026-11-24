@@ -232,6 +232,7 @@ def load_clip(
     clip_crops.mkdir(parents=True, exist_ok=True)
     segments = []
     split_ledger = []
+    transition_segment_ids: set[str] = set()
 
     for track, rows in eligible.items():
         # Change-point detection uses dense sampling (top-3 quality crops per
@@ -280,8 +281,16 @@ def load_clip(
             )
         else:
             sub_row_lists = [rows]
+            subs_meta = [
+                {
+                    "start_frame": rows[0]["frame_idx"],
+                    "end_frame": rows[-1]["frame_idx"],
+                    "observation_count": len(rows),
+                    "role": "side",
+                }
+            ]
 
-        for sub_rows in sub_row_lists:
+        for sub_meta, sub_rows in zip(subs_meta, sub_row_lists, strict=True):
             sub_start_f = sub_rows[0]["frame_idx"]
             sub_end_f = sub_rows[-1]["frame_idx"]
             sub_candidates = [
@@ -361,9 +370,12 @@ def load_clip(
                 for row in sub_rows
             )
             first, last = observations[0], observations[-1]
+            seg_id = f"{clip}_{track}_{first.frame_idx}"
+            if sub_meta["role"] == "transition":
+                transition_segment_ids.add(seg_id)
             segments.append(
                 TrackletSegment(
-                    segment_id=f"{clip}_{track}_{first.frame_idx}",
+                    segment_id=seg_id,
                     video_id=clip,
                     local_track_id=track,
                     start_frame=first.frame_idx,
@@ -386,6 +398,7 @@ def load_clip(
         "derived_crops": crop_manifest,
         "skipped_tracks": skipped,
         "track_splits": split_ledger,
+        "transition_segments": sorted(transition_segment_ids),
         "transition_observations": sum(
             sub["observation_count"]
             for entry in split_ledger
@@ -621,6 +634,7 @@ def run_inference_batches(
                 appearance_extractor=shared_appearance,
                 jersey_extractor=jersey_extractor,
             )
+            matcher.register_transition_segments(manifest.get("transition_segments", ()))
             print(
                 f"Clip {clip}: {len(segments)} tracks, {len(manifest['derived_crops'])} "
                 "exact-frame raw crops; extracting offline models",

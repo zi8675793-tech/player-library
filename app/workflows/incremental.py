@@ -1136,16 +1136,34 @@ def _rebuild_player_prototypes(player, assignments, features, matcher, revision)
     if matcher is None:
         return player
     capacity = max(0, matcher.max_prototypes - len(kept))
+    transitions = getattr(matcher, "transition_segments", set())
+
+    def is_clean(sid: str) -> bool:
+        if sid in used or sid in transitions:
+            return False
+        f = features[sid]
+        if f.appearance.quality_score <= 0 or f.appearance.quality_score < max(
+            matcher.min_quality, matcher.min_prototype_weight
+        ):
+            return False
+        num = _jersey(f)
+        if player.confirmed_jersey_number is not None:
+            if num is not None and num != player.confirmed_jersey_number:
+                return False
+        return True
+
     candidates = sorted(
-        (
-            sid
-            for sid in assigned
-            if sid not in used
-            and features[sid].appearance.quality_score > 0
-            and features[sid].appearance.quality_score
-            >= max(matcher.min_quality, matcher.min_prototype_weight)
+        (sid for sid in assigned if is_clean(sid)),
+        key=lambda sid: (
+            0
+            if (
+                _jersey(features[sid]) == player.confirmed_jersey_number
+                and _jersey(features[sid]) is not None
+            )
+            else 1,
+            -features[sid].appearance.quality_score,
+            sid,
         ),
-        key=lambda sid: (-features[sid].appearance.quality_score, sid),
     )
     prototypes = list(kept)
     prototypes.extend(
