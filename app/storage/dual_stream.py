@@ -8,8 +8,8 @@ infinity tokens because SQLite rejects nonstandard Infinity JSON literals.
 import json
 import math
 import sqlite3
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, fields, is_dataclass
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass, field, fields, is_dataclass
 from enum import Enum
 from typing import Any
 
@@ -18,7 +18,7 @@ import numpy as np
 from app.contracts.common import Provenance
 from app.contracts.evidence import Clip, Track
 from app.contracts.evidence import TrackObservation as LegacyObservation
-from app.contracts.identity import Assignment, AssignmentEvidence, Player, Segment
+from app.contracts.identity import Assignment, AssignmentEvidence, PersonRole, Player, Segment
 from app.features.dual_stream import (
     AppearanceEmbedding,
     DualStreamFeature,
@@ -48,6 +48,10 @@ class DualStreamSnapshot:
     decisions: dict[str, IncrementalDecision]
     assignments: dict[str, str]
     input_hashes: dict[str, str]
+    roles: dict[str, str] = field(default_factory=dict)
+    teams: dict[str, str] = field(default_factory=dict)
+    transition_segments: tuple[str, ...] = ()
+    matcher_config: dict[str, Any] = field(default_factory=dict)
 
 
 def dual_stream_json(value: Any) -> Any:
@@ -226,6 +230,59 @@ def read_dual_stream_snapshot(
                 target = decision.evidence["new_player_id"]
             if target is not None:
                 assignments[sid] = target
+        roles: dict[str, str] = {}
+        teams: dict[str, str] = {}
+        transition_segments: list[str] = []
+        has_meta_table = (
+            connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='dual_stream_segment_metadata'"
+            ).fetchone()
+            is not None
+        )
+        if has_meta_table:
+            for row in connection.execute(
+                "SELECT m.segment_id, m.role, m.team, m.is_transition FROM dual_stream_segment_metadata m "
+                "WHERE m.match_id=? AND m.revision=(SELECT MAX(q.revision) FROM dual_stream_segment_metadata q "
+                "WHERE q.match_id=m.match_id AND q.segment_id=m.segment_id AND q.revision<=?) "
+                "ORDER BY m.segment_id",
+                (match_id, revision),
+            ):
+                msid, mrole, mteam, mtrans = row
+                if mrole:
+                    roles[msid] = mrole
+                if mteam:
+                    teams[msid] = mteam
+                if mtrans:
+                    transition_segments.append(msid)
+
+        matcher_config: dict[str, Any] = {}
+        has_cfg_table = (
+            connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='dual_stream_revision_configs'"
+            ).fetchone()
+            is not None
+        )
+        if has_cfg_table:
+            cfg_row = connection.execute(
+                "SELECT distance_threshold, competitive_margin, min_quality, min_prototype_weight, "
+                "max_prototypes, high_confidence_distance, high_confidence_margin, require_dual_witness, "
+                "config_json FROM dual_stream_revision_configs WHERE match_id=? AND revision<=? "
+                "ORDER BY revision DESC LIMIT 1",
+                (match_id, revision),
+            ).fetchone()
+            if cfg_row:
+                matcher_config = {
+                    "distance_threshold": cfg_row[0],
+                    "competitive_margin": cfg_row[1],
+                    "min_quality": cfg_row[2],
+                    "min_prototype_weight": cfg_row[3],
+                    "max_prototypes": cfg_row[4],
+                    "high_confidence_distance": cfg_row[5],
+                    "high_confidence_margin": cfg_row[6],
+                    "require_dual_witness": bool(cfg_row[7]),
+                    "extra": json.loads(cfg_row[8]) if cfg_row[8] else {},
+                }
+
         if revision == current:
             _validate_current_projections(
                 connection, match_id, segments, players, decisions, assignments
@@ -238,6 +295,10 @@ def read_dual_stream_snapshot(
             decisions,
             assignments,
             hashes,
+            roles,
+            teams,
+            tuple(sorted(transition_segments)),
+            matcher_config,
         )
     finally:
         if own_transaction:
@@ -292,15 +353,29 @@ def _validate_current_projections(connection, match_id, segments, players, decis
             "SELECT json FROM players WHERE match_id=? AND player_id=?",
             (match_id, legacy_player_id(profile.player_id)),
         ).fetchone()
+        p_role = PersonRole.REFEREE if "裁判" in profile.display_name else PersonRole.PLAYER
         expected = Player(
+            match_id=match_id,
+            player_id=legacy_player_id(profile.player_id),
+            role=p_role,
+            display_name=profile.display_name,
+            jersey_number=str(profile.confirmed_jersey_number)
+            if profile.confirmed_jersey_number is not None
+            else None,
+        )
+        if row is None:
+            raise StorageConflict(
+                "dual-stream player projection was changed by review or restore; explicit reconciliation required"
+            )
+        parsed = Player.model_validate_json(row[0])
+        if parsed != expected and parsed != Player(
             match_id=match_id,
             player_id=legacy_player_id(profile.player_id),
             display_name=profile.display_name,
             jersey_number=str(profile.confirmed_jersey_number)
             if profile.confirmed_jersey_number is not None
             else None,
-        )
-        if row is None or Player.model_validate_json(row[0]) != expected:
+        ):
             raise StorageConflict(
                 "dual-stream player projection was changed by review or restore; explicit reconciliation required"
             )
@@ -507,12 +582,109 @@ def put_dual_stream_evidence(
     return changed
 
 
+def put_dual_stream_metadata(
+    connection: sqlite3.Connection,
+    match_id: str,
+    revision: int,
+    *,
+    segments: Sequence[TrackletSegment] | Collection[str] | None = None,
+    roles: Mapping[str, str] | None = None,
+    teams: Mapping[str, str] | None = None,
+    transition_segments: Collection[str] | None = None,
+    matcher: Any = None,
+) -> None:
+    """Persist segment-level metadata (roles, teams, transitions) and matcher configuration."""
+    _require_transaction(connection)
+    has_meta_table = (
+        connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='dual_stream_segment_metadata'"
+        ).fetchone()
+        is not None
+    )
+    if not has_meta_table:
+        return
+
+    all_roles = dict(roles or {})
+    all_teams = dict(teams or {})
+    all_transitions = set(transition_segments or ())
+    if matcher is not None:
+        if hasattr(matcher, "roles") and matcher.roles:
+            all_roles = {**all_roles, **matcher.roles}
+        if hasattr(matcher, "teams") and matcher.teams:
+            all_teams = {**all_teams, **matcher.teams}
+        if hasattr(matcher, "transition_segments") and matcher.transition_segments:
+            all_transitions = all_transitions | set(matcher.transition_segments)
+
+    has_meta_data = bool(all_roles or all_teams or all_transitions)
+    if has_meta_data:
+        sids: list[str] = []
+        if segments:
+            sids = [s if isinstance(s, str) else s.segment_id for s in segments]
+        all_sids = sorted(
+            set(sids) | set(all_roles.keys()) | set(all_teams.keys()) | all_transitions
+        )
+
+        for sid in all_sids:
+            role = all_roles.get(sid, "unknown" if all_roles else "")
+            team = all_teams.get(sid, "UNKNOWN" if all_teams else "")
+            is_trans = 1 if (sid in all_transitions or role == "transition") else 0
+            connection.execute(
+                "INSERT INTO dual_stream_segment_metadata(match_id, segment_id, revision, role, team, is_transition, json) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(match_id, segment_id, revision) DO UPDATE SET "
+                "role=excluded.role, team=excluded.team, is_transition=excluded.is_transition",
+                (match_id, sid, revision, role, team, is_trans, "{}"),
+            )
+
+    if matcher is not None:
+        has_cfg_table = (
+            connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='dual_stream_revision_configs'"
+            ).fetchone()
+            is not None
+        )
+        if has_cfg_table:
+            dist_thresh = getattr(matcher, "distance_threshold", 0.25)
+            comp_margin = getattr(matcher, "competitive_margin", 0.04)
+            min_q = getattr(matcher, "min_quality", 0.5)
+            min_pw = getattr(matcher, "min_prototype_weight", 0.1)
+            max_p = getattr(matcher, "max_prototypes", 6)
+            hi_dist = getattr(matcher, "high_confidence_distance", 0.18)
+            hi_margin = getattr(matcher, "high_confidence_margin", 0.010)
+            req_dw = 1 if getattr(matcher, "require_dual_witness", False) else 0
+
+            connection.execute(
+                "INSERT INTO dual_stream_revision_configs(match_id, revision, strategy_version, "
+                "distance_threshold, competitive_margin, min_quality, min_prototype_weight, "
+                "max_prototypes, high_confidence_distance, high_confidence_margin, require_dual_witness, config_json) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(match_id, revision) DO UPDATE SET "
+                "distance_threshold=excluded.distance_threshold, competitive_margin=excluded.competitive_margin, "
+                "require_dual_witness=excluded.require_dual_witness",
+                (
+                    match_id,
+                    revision,
+                    "v1",
+                    dist_thresh,
+                    comp_margin,
+                    min_q,
+                    min_pw,
+                    max_p,
+                    hi_dist,
+                    hi_margin,
+                    req_dw,
+                    "{}",
+                ),
+            )
+
+
 def put_dual_stream_plan(
     connection: sqlite3.Connection,
     match_id: str,
     plan: IncrementalPlan,
     *,
     players: Sequence[PlayerProfile],
+    matcher: Any = None,
 ) -> None:
     """Persist decisions and the final gallery at R+1, preserving every older row."""
     _require_transaction(connection)
@@ -570,9 +742,11 @@ def put_dual_stream_plan(
             or player.confirmed_jersey_number != canonical_old.confirmed_jersey_number
         ):
             raise StorageConflict("existing player identity metadata is immutable")
+        p_role = PersonRole.REFEREE if "裁判" in player.display_name else PersonRole.PLAYER
         projection = Player(
             match_id=match_id,
             player_id=legacy_id,
+            role=p_role,
             display_name=player.display_name,
             jersey_number=str(player.confirmed_jersey_number)
             if player.confirmed_jersey_number is not None
@@ -711,6 +885,14 @@ def put_dual_stream_plan(
         connection.execute(
             "INSERT INTO dual_stream_decisions(match_id,segment_id,revision,json) VALUES (?,?,?,?)",
             (match_id, decision.segment_id, plan.to_revision, _dumps(decision)),
+        )
+    if matcher is not None:
+        put_dual_stream_metadata(
+            connection,
+            match_id,
+            plan.to_revision,
+            segments=[d.segment_id for d in plan.decisions],
+            matcher=matcher,
         )
 
 

@@ -112,7 +112,8 @@ def test_same_number_same_color_continuous_track_has_no_split():
 
 
 def test_digit_compatible_votes_do_not_split():
-    # 27 vs 7 are digit-compatible under the frozen number semantics.
+    # Under Task 3 strict single vs double digit independence, complete 27 and 7
+    # strictly conflict and must be split.
     crops = [
         (f * 40, _crop(27 if k < 10 else 7, regime=0, seed=k), 0.9) for k, f in enumerate(range(20))
     ]
@@ -123,7 +124,9 @@ def test_digit_compatible_votes_do_not_split():
         appearance_extractor=_appearance(),
         jersey_extractor=_MarkerOCR(),
     )
-    assert cps == []
+    assert len(cps) == 1
+    assert cps[0].left_number == 27
+    assert cps[0].right_number == 7
 
 
 def test_no_ocr_votes_continuous_appearance_has_no_split():

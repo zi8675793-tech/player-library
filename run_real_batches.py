@@ -55,11 +55,17 @@ from app.features.dual_stream import (  # noqa: E402
 from app.features.jersey_number import (  # noqa: E402
     JerseyNumberExtractor,
     assess_image_quality,
+    select_ocr_recheck_candidates,
+)
+from app.features.role_team import (  # noqa: E402
+    classify_role_from_crop,
+    classify_team_from_crop,
 )
 from app.features.split import (  # noqa: E402
     detect_track_change_points,
     split_track_observations,
 )
+from app.features.stitch import plan_short_track_stitches  # noqa: E402
 from app.identity.constraints import SpatioTemporalConstraintEngine  # noqa: E402
 from app.storage.database import connect  # noqa: E402
 from app.storage.dual_stream import read_dual_stream_snapshot  # noqa: E402
@@ -168,22 +174,14 @@ def load_clip(
                 ):
                     raise ValueError("CFR track timestamp differs from source FPS")
                 grouped[row["track_id"]].append(row)
-    eligible = {}
-    skipped = []
-    for track, rows in sorted(grouped.items()):
-        rows.sort(key=lambda row: row["frame_idx"])
-        if len(rows) < 3 or rows[-1]["timestamp_s"] - rows[0]["timestamp_s"] < 0.1:
-            skipped.append(
-                {
-                    "track_id": track,
-                    "reason": "pipeline_short_track",
-                    "observation_count": len(rows),
-                }
-            )
-            continue
-        if len({row["frame_idx"] for row in rows}) != len(rows):
-            raise ValueError("Duplicate machine track frame")
-        eligible[track] = rows
+    stitch_plan = plan_short_track_stitches(grouped)
+    eligible = {track: list(rows) for track, rows in stitch_plan.long_tracks.items()}
+    skipped = list(stitch_plan.skipped)
+    tentative_by_short = {cand.short_track_id: cand for cand in stitch_plan.candidates}
+    by_frame_boxes: dict[int, list[tuple[int, tuple[float, ...]]]] = defaultdict(list)
+    for track, raw_rows in sorted(grouped.items()):
+        for row in raw_rows:
+            by_frame_boxes[row["frame_idx"]].append((track, tuple(row["bbox_xyxy"])))
 
     # Ten temporal buckets ensure selected frames cover the track, while image
     # quality (torso sharpness/Laplacian variance and exposure) selects the exemplar within each bucket.
@@ -195,7 +193,13 @@ def load_clip(
             bucket = min(n_buckets - 1, index * n_buckets // len(rows))
             at_frame[row["frame_idx"]].append((track, bucket, row))
 
+    short_at_frame = defaultdict(list)
+    for cand in stitch_plan.candidates:
+        for row in cand.rows:
+            short_at_frame[row["frame_idx"]].append((cand.short_track_id, row))
+
     all_candidates = defaultdict(list)
+    short_decoded: dict[int, list[tuple[float, int, np.ndarray, list[float]]]] = defaultdict(list)
     capture = cv2.VideoCapture(str(video_path))
     if not capture.isOpened():
         raise ValueError(f"Cannot open source video {video_path}")
@@ -220,10 +224,108 @@ def load_clip(
                 all_candidates[track].append(
                     (quality, frame_index, crop.copy(), row["bbox_xyxy"], bucket)
                 )
+        for short_id, row in short_at_frame.get(frame_index, ()):
+            x1, y1, x2, y2 = row["bbox_xyxy"]
+            left, top = max(0, math.floor(x1)), max(0, math.floor(y1))
+            right, bottom = min(width, math.ceil(x2)), min(height, math.ceil(y2))
+            if left >= right or top >= bottom:
+                continue
+            crop = frame[top:bottom, left:right]
+            rgb = cv2.cvtColor(crop, cv2.COLOR_BGR2RGB)
+            quality = assess_image_quality(rgb)
+            short_decoded[short_id].append((quality, frame_index, crop.copy(), row["bbox_xyxy"]))
         frame_index += 1
     capture.release()
     if frame_index != meta["frame_count"]:
         raise ValueError("Decoded source frame count differs from metadata")
+
+    # Stage-2 visual verification (role/team/appearance) for geometrically unique stitches.
+    stitched_ledger = []
+    for cand in stitch_plan.candidates:
+        s_items = short_decoded.get(cand.short_track_id, [])
+        l_items = all_candidates.get(cand.target_track_id, [])
+        adj_long = [item for item in l_items if abs(item[1] - cand.reference_frame_idx) <= 15]
+        reject_reason = None
+        if s_items and adj_long:
+            nearest_long = min(adj_long, key=lambda item: abs(item[1] - cand.reference_frame_idx))
+            l_bgr = nearest_long[2]
+            l_role = classify_role_from_crop(l_bgr).role
+            l_team = classify_team_from_crop(l_bgr, is_referee=(l_role == "referee")).team
+            l_emb = (
+                appearance_extractor.extract(cv2.cvtColor(l_bgr, cv2.COLOR_BGR2RGB)).vector
+                if nearest_long[0] > 0
+                else None
+            )
+            for s_q, _s_f, s_bgr, _s_bbox in s_items:
+                s_role = classify_role_from_crop(s_bgr).role
+                if (
+                    l_role in {"player", "referee"}
+                    and s_role in {"player", "referee"}
+                    and s_role != l_role
+                ):
+                    reject_reason = "visual_role_conflict"
+                    break
+                s_team = classify_team_from_crop(s_bgr, is_referee=(s_role == "referee")).team
+                if l_team in {"LAL", "MIN"} and s_team in {"LAL", "MIN"} and s_team != l_team:
+                    reject_reason = "visual_team_conflict"
+                    break
+                if l_emb is not None and s_q > 0:
+                    s_emb = appearance_extractor.extract(
+                        cv2.cvtColor(s_bgr, cv2.COLOR_BGR2RGB)
+                    ).vector
+                    if 1.0 - float(l_emb @ s_emb) > 0.45:
+                        reject_reason = "visual_appearance_mismatch"
+                        break
+        if reject_reason is not None:
+            skipped.append(
+                {
+                    "track_id": cand.short_track_id,
+                    "reason": "pipeline_short_track",
+                    "stitch_status": reject_reason,
+                    "observation_count": len(cand.rows),
+                }
+            )
+            continue
+
+        merged_rows = sorted(
+            eligible[cand.target_track_id] + list(cand.rows),
+            key=lambda row: row["frame_idx"],
+        )
+        eligible[cand.target_track_id] = merged_rows
+        for s_q, s_f, s_bgr, s_bbox in s_items:
+            if s_q > 0:
+                all_candidates[cand.target_track_id].append((s_q, s_f, s_bgr, s_bbox, 0))
+        stitched_ledger.append(
+            {
+                "short_track_id": cand.short_track_id,
+                "target_track_id": cand.target_track_id,
+                "start_frame": cand.rows[0]["frame_idx"],
+                "end_frame": cand.rows[-1]["frame_idx"],
+                "observation_count": len(cand.rows),
+                "gap_frames": cand.gap_frames,
+                "extrap_norm_err": round(cand.extrap_norm_err, 4),
+                "height_ratio": round(cand.height_ratio, 4),
+                "width_ratio": round(cand.width_ratio, 4),
+            }
+        )
+
+    # Recompute bucket indices for any long track that absorbed short tracks.
+    for target_tid in {entry["target_track_id"] for entry in stitched_ledger}:
+        merged_rows = eligible[target_tid]
+        n_buckets = min(target_buckets, len(merged_rows))
+        bucket_by_frame = {
+            row["frame_idx"]: min(n_buckets - 1, index * n_buckets // len(merged_rows))
+            for index, row in enumerate(merged_rows)
+        }
+        all_candidates[target_tid] = sorted(
+            [
+                (q, f_idx, bgr, bbox, bucket_by_frame[f_idx])
+                for q, f_idx, bgr, bbox, _ in all_candidates[target_tid]
+            ],
+            key=lambda item: item[1],
+        )
+    skipped.sort(key=lambda item: item["track_id"])
+    del tentative_by_short
 
     crop_paths = {}
     crop_manifest = []
@@ -232,6 +334,7 @@ def load_clip(
     clip_crops.mkdir(parents=True, exist_ok=True)
     segments = []
     split_ledger = []
+    ocr_recheck_ledger = []
     transition_segment_ids: set[str] = set()
 
     for track, rows in eligible.items():
@@ -338,6 +441,39 @@ def load_clip(
                 )
                 continue
 
+            # On-demand OCR review on unsampled, non-overlapping sharp frames when initial
+            # votes show an isolated single digit (e.g. '0' vs '10'/'20'/'30') or borderline hit.
+            if len(selected_frames) < len(sub_candidates):
+                initial_rgbs = [
+                    cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+                    for _, (_, _, _, bgr, _) in sorted(selected_frames.items())
+                ]
+                initial_ocr = jersey_extractor.extract_track(initial_rgbs)
+                if jersey_extractor.needs_recheck(initial_ocr):
+                    extra_candidates = select_ocr_recheck_candidates(
+                        sub_candidates,
+                        selected_frames.keys(),
+                        same_frame_boxes=by_frame_boxes,
+                        track_id=track,
+                        max_extra=6,
+                        min_frame_spacing=2,
+                    )
+                    if extra_candidates:
+                        for q, f_idx, bgr, bbox, _ in extra_candidates:
+                            b = sub_bucket_map.get(f_idx, 0)
+                            selected_frames[f_idx] = (b, q, f_idx, bgr, bbox)
+                            jersey_extractor.extract(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
+                        ocr_recheck_ledger.append(
+                            {
+                                "segment_id": f"{clip}_{track}_{sub_start_f}",
+                                "initial_number": initial_ocr.number,
+                                "initial_votes": {
+                                    str(k): round(v, 4) for k, v in initial_ocr.votes.items()
+                                },
+                                "added_frames": sorted(item[1] for item in extra_candidates),
+                            }
+                        )
+
             for f_idx, (bucket, quality, frame, bgr, bbox) in sorted(selected_frames.items()):
                 relative = f"{clip}/samples/T{track:05d}-F{frame:06d}.png"
                 path = crops_dir / relative
@@ -399,6 +535,8 @@ def load_clip(
         ],
         "derived_crops": crop_manifest,
         "skipped_tracks": skipped,
+        "stitched_short_tracks": stitched_ledger,
+        "ocr_recheck_segments": ocr_recheck_ledger,
         "track_splits": split_ledger,
         "transition_segments": sorted(transition_segment_ids),
         "transition_observations": sum(

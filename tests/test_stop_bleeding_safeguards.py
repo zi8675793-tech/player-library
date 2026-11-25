@@ -16,6 +16,7 @@ from app.features.dual_stream import (
     TrackletSegment,
     TrackObservation,
 )
+from app.identity.constraints import SpatioTemporalConstraintEngine
 from app.identity.matching import (
     DecisionOutcome,
     IncrementalMatcher,
@@ -26,6 +27,23 @@ from app.identity.matching import (
     _is_digit_compatible,
     recompute_canonical,
 )
+
+
+def _make_obs(
+    video_id: str,
+    track_id: int,
+    frame_idx: int,
+    bbox: tuple[float, float, float, float] = (10.0, 10.0, 50.0, 100.0),
+) -> TrackObservation:
+    return TrackObservation(
+        video_id=video_id,
+        local_track_id=track_id,
+        frame_idx=frame_idx,
+        timestamp_s=frame_idx / 60.0,
+        bbox_xyxy=bbox,
+        confidence=0.95,
+        crop_path=None,
+    )
 
 
 def _unit_vector(angle_deg: float = 0.0) -> np.ndarray:
@@ -334,3 +352,134 @@ def test_tightened_active_prototype_admission():
 
     # Candidate A (confirmed #27) must be included
     assert seg_a.segment_id in updated_sids
+
+
+def test_independent_dual_witness_requires_both_witnesses_close():
+    """True dual-witness requires BOTH historical prototypes from distinct videos to independently satisfy dist <= threshold."""
+    matcher = IncrementalMatcher(require_dual_witness=True)
+    # Target profile has prototypes from video 1 and video 2
+    seg_v1 = _make_segment("v1", 1, 0, 100)
+    feat_v1 = _make_feature(seg_v1.segment_id, angle=0.0)
+    proto_v1 = PlayerPrototype("proto_v1", "target_p", "generic", feat_v1, 0.95, 1)
+
+    # proto_v2 is at angle 60 deg -> distance ~ 0.50 (> 0.25 threshold!)
+    seg_v2 = _make_segment("v2", 1, 0, 100)
+    feat_v2 = _make_feature(seg_v2.segment_id, angle=60.0)
+    proto_v2 = PlayerPrototype("proto_v2", "target_p", "generic", feat_v2, 0.95, 1)
+
+    profile = PlayerProfile(
+        player_id="target_p",
+        display_name="Player Target",
+        confirmed_jersey_number=None,
+        prototypes=(proto_v1, proto_v2),
+        status="active",
+        created_at_revision=1,
+    )
+
+    # Query from video 3: matches proto_v1 closely (angle 0.0, dist ~ 0.0), but far from proto_v2
+    seg_query = _make_segment("v3", 1, 0, 100)
+    feat_query = _make_feature(seg_query.segment_id, angle=0.0)
+
+    engine = SpatioTemporalConstraintEngine([seg_v1, seg_v2, seg_query])
+
+    plan = matcher.plan(
+        [feat_query],
+        [profile],
+        segments=[seg_v1, seg_v2, seg_query],
+        engine=engine,
+        batch_id="batch-v3",
+        from_revision=1,
+        require_dual_witness=True,
+    )
+
+    dec = plan.decisions[0]
+    # Even though proto_v1 is distance 0.0, proto_v2 is distance ~0.50, so only 1 witness passes!
+    # Dual witness must fail and output INSUFFICIENT
+    assert dec.outcome == DecisionOutcome.INSUFFICIENT
+    assert dec.target_player_id is None
+    assert dec.evidence.get("reason") == "dual_witness_required_for_pure_appearance"
+
+
+def test_single_frame_unconfirmed_segment_deferred_and_cannot_seed():
+    """Single frame unconfirmed track (obs <= 1) is strictly deferred and cannot seed a new profile."""
+    matcher = IncrementalMatcher()
+    obs = _make_obs("v1", 99, 200)
+    seg_single = TrackletSegment(
+        segment_id="v1_99_200",
+        video_id="v1",
+        local_track_id=99,
+        start_frame=200,
+        end_frame=200,
+        start_time_s=200 / 60.0,
+        end_time_s=200 / 60.0,
+        observation_count=1,
+        observations=(obs,),
+    )
+    feat_single = _make_feature(seg_single.segment_id, number=None, votes={}, angle=0.0)
+
+    # Target profile with identical feature (dist 0.0)
+    seg_proto = _make_segment("v1", 1, 0, 100)
+    feat_proto = _make_feature(seg_proto.segment_id, number=None, votes={}, angle=0.0)
+    proto = PlayerPrototype("proto_1", "p1", "generic", feat_proto, 0.95, 1)
+    player1 = PlayerProfile("p1", "Player 1", None, (proto,), "active", 1)
+
+    plan = matcher.plan(
+        [feat_single],
+        [player1],
+        segments=[seg_proto, seg_single],
+        batch_id="batch-single",
+        from_revision=1,
+    )
+
+    dec = plan.decisions[0]
+    assert dec.outcome == DecisionOutcome.INSUFFICIENT
+    assert dec.evidence.get("reason") == "single_frame_unconfirmed_deferred"
+    # Cannot seed a new profile either
+    assert len(plan.new_players) == 0
+
+
+def test_short_unconfirmed_segment_barred_from_active_prototypes():
+    """Segments with obs < 3 and no confirmed jersey number cannot become active prototypes."""
+    matcher = IncrementalMatcher()
+    # Seg with 2 observations
+    obs1 = _make_obs("v1", 88, 10)
+    obs2 = _make_obs("v1", 88, 11)
+    seg_short = TrackletSegment(
+        segment_id="v1_88_10",
+        video_id="v1",
+        local_track_id=88,
+        start_frame=10,
+        end_frame=11,
+        start_time_s=10 / 60.0,
+        end_time_s=11 / 60.0,
+        observation_count=2,
+        observations=(obs1, obs2),
+    )
+    feat_short = _make_feature(seg_short.segment_id, number=None, votes={}, angle=0.0)
+
+    proto_seed = PlayerPrototype("proto_seed", "p1", "generic", feat_short, 0.95, 1)
+    player1 = PlayerProfile("p1", "Player 1", None, (proto_seed,), "active", 1)
+
+    from app.identity.matching import IncrementalDecision
+
+    decisions = {
+        seg_short.segment_id: IncrementalDecision(
+            seg_short.segment_id,
+            DecisionOutcome.MATCHED_EXISTING,
+            "p1",
+            0.05,
+            0.5,
+            {"reason": "matched_existing"},
+        )
+    }
+
+    engine = SpatioTemporalConstraintEngine([seg_short])
+    updates = matcher._prototype_updates(
+        decisions,
+        {seg_short.segment_id: feat_short},
+        [player1],
+        revision=2,
+        engine=engine,
+    )
+    # seg_short must NOT be admitted to prototypes because obs < 3 and no confirmed number!
+    assert not any(p.feature.segment_id == seg_short.segment_id for p in updates)

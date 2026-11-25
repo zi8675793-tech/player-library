@@ -18,6 +18,8 @@ from app.features.jersey_number import (
     JerseyNumberExtractor,
     JerseyNumberPrediction,
     assess_image_quality,
+    needs_ocr_recheck,
+    select_ocr_recheck_candidates,
     validate_rgb_image,
 )
 
@@ -482,3 +484,50 @@ def test_osnet_sportsmot_baseline_feature_extraction(clear_crop):
     assert np.linalg.norm(result.vector) == pytest.approx(1.0, abs=1e-5)
     assert result.model_name == "sports-osnet-x1.0-sportsmot"
     assert 0 < result.quality_score <= 1
+
+
+def test_needs_ocr_recheck_triggers_on_isolated_single_digit_and_borderline_votes():
+    assert not needs_ocr_recheck(JerseyNumberPrediction(None, 0.0, False, {}))
+    assert not needs_ocr_recheck(JerseyNumberPrediction(27, 0.97, True, {27: 2.91}))
+    assert needs_ocr_recheck(JerseyNumberPrediction(0, 0.96, True, {0: 1.92}))
+    assert needs_ocr_recheck(JerseyNumberPrediction(None, 0.95, True, {0: 0.95}))
+    assert needs_ocr_recheck(JerseyNumberPrediction(None, 0.95, True, {10: 0.95}))
+    assert needs_ocr_recheck(JerseyNumberPrediction(10, 0.87, True, {10: 2.61}))
+
+
+def test_select_ocr_recheck_candidates_prefers_sharp_non_overlapping_spaced_frames(clear_crop):
+    candidates = [
+        (0.95, 10, clear_crop, [0.0, 0.0, 50.0, 100.0], 0),  # already selected
+        (0.99, 11, clear_crop, [0.0, 0.0, 50.0, 100.0], 0),  # too close to 10
+        (0.98, 15, clear_crop, [0.0, 0.0, 50.0, 100.0], 0),  # overlaps track 99
+        (0.92, 20, clear_crop, [0.0, 0.0, 50.0, 100.0], 1),  # valid sharp spaced
+        (0.85, 25, clear_crop, [0.0, 0.0, 50.0, 100.0], 1),  # valid sharp spaced
+    ]
+    same_frame_boxes = {
+        15: [(1, [0.0, 0.0, 50.0, 100.0]), (99, [5.0, 5.0, 48.0, 98.0])],
+        20: [(1, [0.0, 0.0, 50.0, 100.0]), (99, [200.0, 0.0, 250.0, 100.0])],
+    }
+    picked = select_ocr_recheck_candidates(
+        candidates,
+        [10],
+        same_frame_boxes=same_frame_boxes,
+        track_id=1,
+        max_extra=3,
+        min_frame_spacing=3,
+    )
+    assert [item[1] for item in picked] == [20, 25]
+
+
+def test_recheck_uncovering_full_two_digit_overrides_occluded_single_digit(clear_crop):
+    # Initial 2 occluded frames read "0", then recheck adds 3 clear frames reading "10".
+    ocr = JerseyNumberExtractor(
+        Reader([("0", 0.95)], [("0", 0.95)], [("10", 0.95)], [("10", 0.95)], [("10", 0.95)])
+    )
+    result = ocr.extract_track([clear_crop] * 5)
+    assert result.number == 10
+
+    # If "0" and "10" have equal 2-frame support, abstain rather than guessing "0".
+    tied = JerseyNumberExtractor(
+        Reader([("0", 0.96)], [("0", 0.96)], [("10", 0.95)], [("10", 0.95)])
+    ).extract_track([clear_crop] * 4)
+    assert tied.number is None

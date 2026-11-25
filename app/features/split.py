@@ -77,17 +77,15 @@ _GAP_SAT_DIFF = 30.0
 
 
 def _digits_compatible(a: int | None, b: int | None) -> bool:
-    """Mirror of the frozen matcher number semantics (single digit contained in
-    a two-digit number is compatible); duplicated here to keep the feature
-    layer independent of the identity layer."""
-    if a is None or b is None or a == b:
+    """Check if jersey numbers match.
+
+    In basketball, single digits (0, 2, 3, 5, 7, 8, 9) are legal independent
+    jersey numbers and strictly conflict with two-digit numbers (e.g. 2 conflicts
+    with 23 and 27). Single digits and double digits are kept strictly independent.
+    """
+    if a is None or b is None:
         return True
-    sa, sb = str(a), str(b)
-    if len(sa) == 1 and len(sb) == 2 and sa in sb:
-        return True
-    if len(sb) == 1 and len(sa) == 2 and sb in sa:
-        return True
-    return False
+    return a == b
 
 
 def detect_gap_change_points(
@@ -111,9 +109,6 @@ def detect_gap_change_points(
         r1, r2 = sorted_rows[i], sorted_rows[i + 1]
         f1, f2 = r1["frame_idx"], r2["frame_idx"]
         gap = f2 - f1 - 1
-        if gap < min_gap_frames:
-            continue
-
         b1, b2 = r1["bbox_xyxy"], r2["bbox_xyxy"]
         c1 = ((b1[0] + b1[2]) / 2.0, (b1[1] + b1[3]) / 2.0)
         c2 = ((b2[0] + b2[2]) / 2.0, (b2[1] + b2[3]) / 2.0)
@@ -127,6 +122,13 @@ def detect_gap_change_points(
         a1 = (b1[2] - b1[0]) * (b1[3] - b1[1])
         a2 = (b2[2] - b2[0]) * (b2[3] - b2[1])
         iou = inter / (a1 + a2 - inter + 1e-6)
+
+        velocity = dist_px / max(gap + 1, 1)
+        is_teleport = (
+            (dist_px >= 150.0 or norm_dist >= 1.5) and iou <= _GAP_MAX_IOU and velocity >= 25.0
+        )
+        if gap < min_gap_frames and not is_teleport:
+            continue
 
         spatial_jump = (
             dist_px >= _GAP_MIN_JUMP_DIST or norm_dist >= _GAP_MIN_NORM_DIST
@@ -163,7 +165,18 @@ def detect_gap_change_points(
         if not spatial_jump and iou >= 0.30 and d_cos < 0.30 and not ocr_conflict:
             continue
 
-        if spatial_jump or d_cos >= _GAP_APPEARANCE_DIST or d_sat >= _GAP_SAT_DIFF or ocr_conflict:
+        if (
+            spatial_jump
+            or is_teleport
+            or d_cos >= _GAP_APPEARANCE_DIST
+            or d_sat >= _GAP_SAT_DIFF
+            or ocr_conflict
+        ):
+            reason = (
+                f"teleport_split:frames={gap},dist={dist_px:.1f},iou={iou:.2f},vel={velocity:.1f}"
+                if is_teleport and gap < min_gap_frames
+                else f"gap_split:frames={gap},dist={dist_px:.1f},iou={iou:.2f},d_cos={d_cos:.3f}"
+            )
             cps.append(
                 ChangePoint(
                     left_frame=f1,
@@ -175,9 +188,7 @@ def detect_gap_change_points(
                     chi2=0.0,
                     d_cross=d_cos,
                     margin=0.0,
-                    reason=(
-                        f"gap_split:frames={gap},dist={dist_px:.1f},iou={iou:.2f},d_cos={d_cos:.3f}"
-                    ),
+                    reason=reason,
                     left_number=num1,
                     right_number=num2,
                 )
@@ -470,7 +481,14 @@ def detect_track_change_points(
         if c_l and c_r:
             top_l = c_l.most_common(1)[0][0]
             top_r = c_r.most_common(1)[0][0]
-            if not _digits_compatible(top_l, top_r) and c_l[top_r] == 0 and c_r[top_l] == 0:
+            has_strong_ocr_support = c_l[top_l] >= _OCR_SUPPORT and c_r[top_r] >= _OCR_SUPPORT
+            has_strong_appearance_shift = d_cross >= 0.50 and d_step >= 0.30
+            if (
+                (has_strong_ocr_support or has_strong_appearance_shift)
+                and not _digits_compatible(top_l, top_r)
+                and c_l[top_r] == 0
+                and c_r[top_l] == 0
+            ):
                 if d_step >= 0.20 or d_cross >= 0.25:
                     score = (d_step + margin + d_cross) + (c_l[top_l] + c_r[top_r])
                     if score > best_ocr_score:

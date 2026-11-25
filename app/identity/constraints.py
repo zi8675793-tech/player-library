@@ -9,7 +9,7 @@ of a hard conflict is not positive evidence of identity.
 import math
 import re
 from collections import defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -166,6 +166,9 @@ class SpatioTemporalConstraintEngine:
         cooccurrence_min_buckets: int = 3,
         cooccurrence_separation_heights: float = 0.5,
         segments: Sequence[TrackletSegment] | None = None,
+        roles: Mapping[str, str] | None = None,
+        teams: Mapping[str, str] | None = None,
+        transition_segments: Collection[str] | None = None,
     ) -> None:
         tracks = list(tracks)
         if segments is not None and tracks:
@@ -174,6 +177,9 @@ class SpatioTemporalConstraintEngine:
         if any(dual_stream_tracks) and not all(dual_stream_tracks):
             raise TypeError("Cannot mix T1 TrackletSegment and legacy track representations")
         self._dual_stream_mode = segments is not None or any(dual_stream_tracks)
+        self.roles: dict[str, str] = dict(roles or {})
+        self.teams: dict[str, str] = dict(teams or {})
+        self.transition_segments: set[str] = set(transition_segments or ())
         if self._dual_stream_mode:
             if observations:
                 raise ValueError("T1 segments carry their own physical observations")
@@ -182,6 +188,9 @@ class SpatioTemporalConstraintEngine:
                 manual_constraints,
                 player_assignments,
                 segments_by_id,
+                roles=self.roles,
+                teams=self.teams,
+                transition_segments=self.transition_segments,
             )
             return
         self.constraints: tuple[CannotLinkConstraint, ...] = ()
@@ -230,10 +239,14 @@ class SpatioTemporalConstraintEngine:
 
     @classmethod
     def from_segments(
-        cls, segments: Sequence[TrackletSegment], **kwargs: Any
+        cls,
+        segments: Sequence[TrackletSegment],
+        roles: Mapping[str, str] | None = None,
+        teams: Mapping[str, str] | None = None,
+        **kwargs: Any,
     ) -> "SpatioTemporalConstraintEngine":
         """Build the T2 physical-frame graph, including for an empty batch."""
-        return cls(segments=segments, **kwargs)
+        return cls(segments=segments, roles=roles, teams=teams, **kwargs)
 
     def with_player_assignments(
         self, player_assignments: Mapping[str, str] | None
@@ -242,7 +255,81 @@ class SpatioTemporalConstraintEngine:
         cloned = object.__new__(self.__class__)
         cloned.__dict__.update(self.__dict__)
         cloned.player_assignments = dict(player_assignments or {})
+        by_player: dict[str, set[str]] = defaultdict(set)
+        for s, p in cloned.player_assignments.items():
+            by_player[p].add(s)
+        cloned.player_to_segments = by_player
         return cloned
+
+    def _semantic_edges(
+        self, roles: Mapping[str, str], teams: Mapping[str, str]
+    ) -> dict[tuple[str, str], CannotLinkConstraint]:
+        sem_edges: dict[tuple[str, str], CannotLinkConstraint] = {}
+        if len(self.segments_by_id) <= 500:
+            if roles and len(self.segments_by_id) > 1:
+                referees = [
+                    s for s in self.segments_by_id if str(roles.get(s, "")).lower() == "referee"
+                ]
+                players = [
+                    s for s in self.segments_by_id if str(roles.get(s, "")).lower() == "player"
+                ]
+                for r in referees:
+                    for p in players:
+                        a, b = sorted((r, p))
+                        sem_edges[a, b] = CannotLinkConstraint(
+                            a, b, "role_conflict_referee_vs_player"
+                        )
+
+            if teams and len(self.segments_by_id) > 1:
+                lal_segs = [
+                    s for s in self.segments_by_id if str(teams.get(s, "")).upper() == "LAL"
+                ]
+                min_segs = [
+                    s for s in self.segments_by_id if str(teams.get(s, "")).upper() == "MIN"
+                ]
+                for seg_l in lal_segs:
+                    for seg_m in min_segs:
+                        a, b = sorted((seg_l, seg_m))
+                        sem_edges[a, b] = CannotLinkConstraint(a, b, "cross_team_exclusion")
+        return sem_edges
+
+    def with_roles_and_teams(
+        self,
+        roles: Mapping[str, str] | None = None,
+        teams: Mapping[str, str] | None = None,
+    ) -> "SpatioTemporalConstraintEngine":
+        """Return a copy with updated roles and teams, recomputing semantic cannot-link edges."""
+        merged_roles = {**self.roles, **dict(roles or {})}
+        merged_teams = {**self.teams, **dict(teams or {})}
+        if merged_roles == self.roles and merged_teams == self.teams:
+            return self
+        cloned = object.__new__(self.__class__)
+        cloned.__dict__.update(self.__dict__)
+        cloned.roles = merged_roles
+        cloned.teams = merged_teams
+        if hasattr(self, "_base_edges"):
+            new_edges = dict(self._base_edges)
+            sem = cloned._semantic_edges(merged_roles, merged_teams)
+            new_edges.update(sem)
+            cloned.constraints = tuple(new_edges[key] for key in sorted(new_edges))
+            cloned._segment_edges = frozenset(new_edges)
+        return cloned
+
+    def with_transition_segments(
+        self, transition_segments: Collection[str] | None
+    ) -> "SpatioTemporalConstraintEngine":
+        new_trans = set(transition_segments or ())
+        if new_trans == self.transition_segments:
+            return self
+        return self.__class__(
+            segments=self.tracks,
+            manual_constraints=self.manual_constraints,
+            player_assignments=self.player_assignments,
+            segments_by_id=self.segments_by_id,
+            roles=self.roles,
+            teams=self.teams,
+            transition_segments=new_trans,
+        )
 
     def _init_dual_stream(
         self,
@@ -250,10 +337,19 @@ class SpatioTemporalConstraintEngine:
         manual_constraints: Sequence[Any] | None,
         player_assignments: Any,
         segments_by_id: Any,
+        roles: Mapping[str, str] | None = None,
+        teams: Mapping[str, str] | None = None,
+        transition_segments: Collection[str] | None = None,
     ) -> None:
         self.tracks = list(segments)
         self.manual_constraints = list(manual_constraints or ())
         self.player_assignments = dict(player_assignments or {})
+        self.player_to_segments: dict[str, set[str]] = defaultdict(set)
+        for s, p in self.player_assignments.items():
+            self.player_to_segments[p].add(s)
+        self.roles = dict(roles or {})
+        self.teams = dict(teams or {})
+        self.transition_segments = set(transition_segments or ())
         self.segments_by_id = {}
         for segment in segments:
             _validate_dual_stream_segment(segment)
@@ -300,6 +396,37 @@ class SpatioTemporalConstraintEngine:
             if isinstance(a, str) and isinstance(b, str) and a != b:
                 a, b = sorted((a, b))
                 edges[a, b] = CannotLinkConstraint(a, b, reason)
+
+        # Transition split cannot-links:
+        # Subsegments of the same track separated by a transition segment cannot link
+        if self.transition_segments:
+            transitions_by_track: dict[tuple[str, int], list[TrackletSegment]] = defaultdict(list)
+            for sid in self.transition_segments:
+                seg = self.segments_by_id.get(sid)
+                if seg is not None:
+                    transitions_by_track[(seg.video_id, seg.local_track_id)].append(seg)
+
+            for (vid, tid), trans_list in transitions_by_track.items():
+                track_segs = [
+                    s
+                    for s in self.segments_by_id.values()
+                    if s.video_id == vid
+                    and s.local_track_id == tid
+                    and s.segment_id not in self.transition_segments
+                ]
+                for trans in trans_list:
+                    t_start = trans.start_frame
+                    t_end = trans.end_frame
+                    left_segs = [s for s in track_segs if s.end_frame <= t_start]
+                    right_segs = [s for s in track_segs if s.start_frame >= t_end]
+                    for l_seg in left_segs:
+                        for r_seg in right_segs:
+                            a, b = sorted((l_seg.segment_id, r_seg.segment_id))
+                            edges[a, b] = CannotLinkConstraint(a, b, "transition_split_exclusion")
+
+        self._base_edges = dict(edges)
+        sem = self._semantic_edges(self.roles, self.teams)
+        edges.update(sem)
         self.constraints = tuple(edges[key] for key in sorted(edges))
         self._segment_edges = frozenset(edges)
         self.forbidden_pairs = ForbiddenPairs()
@@ -369,6 +496,24 @@ class SpatioTemporalConstraintEngine:
             sid_b = segment_b if isinstance(segment_b, str) else _field(segment_b, "segment_id")
             if not isinstance(sid_a, str) or not isinstance(sid_b, str):
                 return "unresolved"
+            if sid_a == sid_b:
+                return "clear"
+            if self.roles:
+                ra = str(self.roles.get(sid_a, "")).lower()
+                rb = str(self.roles.get(sid_b, "")).lower()
+                if (ra == "referee" and rb == "player") or (ra == "player" and rb == "referee"):
+                    return "conflict"
+            if self.teams:
+                ta = str(self.teams.get(sid_a, "")).upper()
+                tb = str(self.teams.get(sid_b, "")).upper()
+                if (
+                    ta
+                    and tb
+                    and ta not in {"UNKNOWN", "NONE"}
+                    and tb not in {"UNKNOWN", "NONE"}
+                    and ta != tb
+                ):
+                    return "conflict"
             if tuple(sorted((sid_a, sid_b))) in self._segment_edges:
                 return "conflict"
             if sid_a not in self.segments_by_id or sid_b not in self.segments_by_id:
@@ -397,6 +542,23 @@ class SpatioTemporalConstraintEngine:
                     _field(constraint, "segment_id"),
                     _field(constraint, "related_segment_id"),
                 }:
+                    return "conflict"
+        if sid_a is not None and sid_b is not None:
+            if self.roles:
+                ra = str(self.roles.get(sid_a, "")).lower()
+                rb = str(self.roles.get(sid_b, "")).lower()
+                if (ra == "referee" and rb == "player") or (ra == "player" and rb == "referee"):
+                    return "conflict"
+            if self.teams:
+                ta = str(self.teams.get(sid_a, "")).upper()
+                tb = str(self.teams.get(sid_b, "")).upper()
+                if (
+                    ta
+                    and tb
+                    and ta not in {"UNKNOWN", "NONE"}
+                    and tb not in {"UNKNOWN", "NONE"}
+                    and ta != tb
+                ):
                     return "conflict"
         if left is None or right is None:
             return "unresolved"

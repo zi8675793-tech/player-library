@@ -34,6 +34,7 @@ from app.identity.matching import (
     _has_matching_ocr,
     _is_digit_compatible,
     _jersey,
+    _profile_role_and_team,
     observed_numbers,
     recompute_canonical,
 )
@@ -751,6 +752,10 @@ def _dual_stream_reassess(snapshot, primary, segments, features, matcher, base_e
             player_assignments=assignments,
             engine=engine,
             feature_index=features,
+            transition_segments=matcher.transition_segments,
+            roles=matcher.roles,
+            teams=matcher.teams,
+            require_dual_witness=matcher.require_dual_witness,
         )
         gallery = _dual_stream_gallery(tuple(gallery.values()), pending, revision)
         for decision in pending.decisions:
@@ -806,6 +811,10 @@ def _dual_stream_reassess(snapshot, primary, segments, features, matcher, base_e
             player_assignments=held_out_assignments,
             engine=engine,
             feature_index=features,
+            transition_segments=matcher.transition_segments,
+            roles=matcher.roles,
+            teams=matcher.teams,
+            require_dual_witness=matcher.require_dual_witness,
         )
         reassessed.add(sid)
         decision = review.decisions[0]
@@ -890,23 +899,46 @@ def _dual_stream_reassess(snapshot, primary, segments, features, matcher, base_e
         max_prototypes=matcher.max_prototypes,
         high_confidence_distance=matcher.high_confidence_distance,
         high_confidence_margin=matcher.high_confidence_margin,
+        transition_segments=matcher.transition_segments,
+        roles=matcher.roles,
+        teams=matcher.teams,
+        require_dual_witness=matcher.require_dual_witness,
     )
     canon_assignments, canon_gallery, canon_decisions = recompute_canonical(
-        segments, features, canon_matcher, base_engine=base_engine
+        segments,
+        features,
+        canon_matcher,
+        base_engine=base_engine,
+        transition_segments=matcher.transition_segments,
+        roles=matcher.roles,
+        teams=matcher.teams,
+        require_dual_witness=matcher.require_dual_witness,
     )
 
     cpid_to_gpid = {}
-    gallery_by_num = {
-        p.confirmed_jersey_number: p.player_id
-        for p in gallery.values()
-        if p.confirmed_jersey_number is not None
-    }
+    gallery_by_key = {}
+    for p in gallery.values():
+        if p.confirmed_jersey_number is not None:
+            p_role, p_team = _profile_role_and_team(
+                p, assignments, base_engine, matcher.roles, matcher.teams
+            )
+            gallery_by_key[p_role, p_team, p.confirmed_jersey_number] = p.player_id
+            if p_team != "UNKNOWN":
+                gallery_by_key.setdefault(
+                    (p_role, "UNKNOWN", p.confirmed_jersey_number), p.player_id
+                )
+
     claimed_gpids = set()
 
     for cpid, cplayer in canon_gallery.items():
         if cplayer.confirmed_jersey_number is not None:
-            if cplayer.confirmed_jersey_number in gallery_by_num:
-                gpid = gallery_by_num[cplayer.confirmed_jersey_number]
+            c_role, c_team = _profile_role_and_team(
+                cplayer, canon_assignments, base_engine, matcher.roles, matcher.teams
+            )
+            gpid = gallery_by_key.get((c_role, c_team, cplayer.confirmed_jersey_number))
+            if gpid is None and c_team != "UNKNOWN":
+                gpid = gallery_by_key.get((c_role, "UNKNOWN", cplayer.confirmed_jersey_number))
+            if gpid is not None and gpid not in claimed_gpids:
                 cpid_to_gpid[cpid] = gpid
                 claimed_gpids.add(gpid)
             else:
@@ -920,7 +952,7 @@ def _dual_stream_reassess(snapshot, primary, segments, features, matcher, base_e
                 )
                 gallery[cplayer.player_id] = new_p
                 cpid_to_gpid[cpid] = cplayer.player_id
-                gallery_by_num[cplayer.confirmed_jersey_number] = cplayer.player_id
+                gallery_by_key[c_role, c_team, cplayer.confirmed_jersey_number] = cplayer.player_id
                 claimed_gpids.add(cplayer.player_id)
 
     # For unnumbered cplayers, exact ID match first if available and unclaimed
@@ -1047,9 +1079,40 @@ def _dual_stream_reassess(snapshot, primary, segments, features, matcher, base_e
         valid_protos = [p for p in player.prototypes if p.feature.segment_id in assigned_sids]
         available = max(0, matcher.max_prototypes - len(valid_protos))
         existing_sids = {p.feature.segment_id for p in valid_protos}
+        transitions = getattr(matcher, "transition_segments", set())
         if available > 0:
+
+            def _is_clean_dyn(sid: str) -> bool:
+                if sid in existing_sids or sid in transitions:
+                    return False
+                f = features.get(sid)
+                if (
+                    f is None
+                    or f.appearance.quality_score <= 0
+                    or f.appearance.quality_score
+                    < max(matcher.min_quality, matcher.min_prototype_weight)
+                ):
+                    return False
+                seg = (
+                    base_engine.segments_by_id.get(sid)
+                    if base_engine and hasattr(base_engine, "segments_by_id")
+                    else None
+                )
+                if seg is not None:
+                    obs = seg.observation_count or len(seg.observations or ())
+                    if obs == 0 and seg.start_frame is not None and seg.end_frame is not None:
+                        obs = seg.end_frame - seg.start_frame + 1
+                    has_conf = _jersey(f) is not None or (
+                        f.jersey is not None
+                        and f.jersey.number is not None
+                        and f.jersey.confidence >= 0.8
+                    )
+                    if obs < 3 and not has_conf:
+                        return False
+                return True
+
             candidates = sorted(
-                (sid for sid in assigned_sids if sid not in existing_sids),
+                (sid for sid in assigned_sids if _is_clean_dyn(sid)),
                 key=lambda sid: (-features[sid].appearance.quality_score, sid),
             )
             for sid in candidates[:available]:
@@ -1124,7 +1187,7 @@ def _segment_conflict_strength(player, segment_id, assignments, features, engine
     return (-confirmed_match, -support, -frames, -area, distance, segment_id)
 
 
-def _rebuild_player_prototypes(player, assignments, features, matcher, revision):
+def _rebuild_player_prototypes(player, assignments, features, matcher, revision, segments=None):
     """Keep only prototypes whose segment is still assigned, then refill by quality."""
     assigned = sorted(
         sid for sid, pid in assignments.items() if pid == player.player_id and sid in features
@@ -1137,6 +1200,7 @@ def _rebuild_player_prototypes(player, assignments, features, matcher, revision)
         return player
     capacity = max(0, matcher.max_prototypes - len(kept))
     transitions = getattr(matcher, "transition_segments", set())
+    segments_by_id = {s.segment_id: s for s in (segments or ())}
 
     def is_clean(sid: str) -> bool:
         if sid in used or sid in transitions:
@@ -1149,6 +1213,16 @@ def _rebuild_player_prototypes(player, assignments, features, matcher, revision)
         num = _jersey(f)
         if player.confirmed_jersey_number is not None:
             if num is not None and num != player.confirmed_jersey_number:
+                return False
+        seg = segments_by_id.get(sid)
+        if seg is not None:
+            obs = seg.observation_count or len(seg.observations or ())
+            if obs == 0 and seg.start_frame is not None and seg.end_frame is not None:
+                obs = seg.end_frame - seg.start_frame + 1
+            has_conf = num is not None or (
+                f.jersey is not None and f.jersey.number is not None and f.jersey.confidence >= 0.8
+            )
+            if obs < 3 and not has_conf:
                 return False
         return True
 
@@ -1198,7 +1272,10 @@ def _validate_dual_stream_commit(
 
     def check_structure(profiles, assignments):
         engine_now = SpatioTemporalConstraintEngine(
-            segments=segments, player_assignments=assignments
+            segments=segments,
+            player_assignments=assignments,
+            roles=matcher.roles if matcher else None,
+            teams=matcher.teams if matcher else None,
         )
         grouped = {}
         for sid, pid in assignments.items():
@@ -1276,7 +1353,7 @@ def _validate_dual_stream_commit(
                     sid, DecisionOutcome.INSUFFICIENT, None, math.inf, 0.0, evidence
                 )
         repaired[player.player_id] = _rebuild_player_prototypes(
-            player, assignments, features, matcher, revision
+            player, assignments, features, matcher, revision, segments=segments
         )
 
     # A newly created profile that lost every segment is not a historical fact.
@@ -1347,7 +1424,6 @@ def update_dual_stream(
     ordered = tuple(sorted(segments, key=lambda item: item.segment_id))
     if not ordered:
         raise ValueError("A dual-stream batch requires at least one segment")
-    matcher = matcher if matcher is not None else IncrementalMatcher()
     repo = Repository(connection)
     with transaction(connection):
         # Both validation and fixed-snapshot planning run under the write lock.
@@ -1355,6 +1431,10 @@ def update_dual_stream(
         input_hashes, fingerprint = _dual_stream_input(ordered, extractor)
         repo.ensure_match(match_id)
         snapshot = read_dual_stream_snapshot(connection, match_id)
+        matcher = matcher if matcher is not None else IncrementalMatcher()
+        matcher.transition_segments.update(snapshot.transition_segments)
+        matcher.roles = {**snapshot.roles, **matcher.roles}
+        matcher.teams = {**snapshot.teams, **matcher.teams}
         prior = find_dual_stream_operation(connection, match_id, request_id=request_id)
         if prior is not None and prior["input_fingerprint"] != fingerprint:
             raise StorageConflict("request_id was already used for different input content")
@@ -1413,7 +1493,12 @@ def update_dual_stream(
             for sid, decision in sorted(snapshot.decisions.items())
             if decision.outcome == DecisionOutcome.INSUFFICIENT and sid not in new_features
         ]
-        base_engine = SpatioTemporalConstraintEngine(segments=metadata)
+        base_engine = SpatioTemporalConstraintEngine(
+            segments=metadata,
+            roles=matcher.roles,
+            teams=matcher.teams,
+            transition_segments=matcher.transition_segments,
+        )
         primary = matcher.plan(
             extracted,
             snapshot.players,
@@ -1450,7 +1535,7 @@ def update_dual_stream(
             extracted,
             {segment.segment_id: input_hashes[segment.segment_id] for segment in fresh},
         )
-        put_dual_stream_plan(connection, match_id, plan, players=players)
+        put_dual_stream_plan(connection, match_id, plan, players=players, matcher=matcher)
         summary = {
             outcome.value: sum(d.outcome == outcome for d in plan.decisions)
             for outcome in DecisionOutcome
@@ -1534,11 +1619,6 @@ def reconcile_canonical_revision(
     from app.evaluation.guard import assert_inference_isolation
 
     assert_inference_isolation("reconcile_canonical_revision")
-    matcher = (
-        matcher
-        if matcher is not None
-        else IncrementalMatcher(high_confidence_margin=0.0005, max_prototypes=12)
-    )
     with transaction(connection):
         repo = Repository(connection)
         snapshot = read_dual_stream_snapshot(connection, match_id)
@@ -1549,30 +1629,76 @@ def reconcile_canonical_revision(
             return SuccessResponse(
                 data={"changed": False, "reason": "empty_segments"}, revision=rev
             )
-        base_engine = SpatioTemporalConstraintEngine(segments=segments)
+        if matcher is None:
+            cfg = snapshot.matcher_config or {}
+            matcher = IncrementalMatcher(
+                distance_threshold=cfg.get("distance_threshold", 0.25),
+                competitive_margin=cfg.get("competitive_margin", 0.04),
+                min_quality=cfg.get("min_quality", 0.5),
+                min_prototype_weight=cfg.get("min_prototype_weight", 0.1),
+                max_prototypes=cfg.get("max_prototypes", 12),
+                high_confidence_distance=cfg.get("high_confidence_distance", 0.18),
+                high_confidence_margin=cfg.get("high_confidence_margin", 0.0005),
+                transition_segments=snapshot.transition_segments,
+                roles=snapshot.roles,
+                teams=snapshot.teams,
+                require_dual_witness=cfg.get("require_dual_witness", True),
+            )
+        else:
+            matcher.transition_segments.update(snapshot.transition_segments)
+            matcher.roles = {**snapshot.roles, **matcher.roles}
+            matcher.teams = {**snapshot.teams, **matcher.teams}
+
+        base_engine = SpatioTemporalConstraintEngine(
+            segments=segments,
+            roles=matcher.roles,
+            teams=matcher.teams,
+            transition_segments=matcher.transition_segments,
+        )
         canon_assign, canon_gallery, canon_decisions = recompute_canonical(
-            segments, features, matcher, base_engine=base_engine
+            segments,
+            features,
+            matcher,
+            base_engine=base_engine,
+            transition_segments=matcher.transition_segments,
+            roles=matcher.roles,
+            teams=matcher.teams,
+            require_dual_witness=matcher.require_dual_witness,
         )
 
         cpid_to_gpid = {}
-        gallery_by_num = {
-            p.confirmed_jersey_number: p.player_id
-            for p in snapshot.players
-            if p.confirmed_jersey_number is not None
-        }
+        gallery_by_key = {}
+        for p in snapshot.players:
+            if p.confirmed_jersey_number is not None:
+                p_role, p_team = _profile_role_and_team(
+                    p, snapshot.assignments, base_engine, matcher.roles, matcher.teams
+                )
+                gallery_by_key[p_role, p_team, p.confirmed_jersey_number] = p.player_id
+                if p_team != "UNKNOWN":
+                    gallery_by_key.setdefault(
+                        (p_role, "UNKNOWN", p.confirmed_jersey_number), p.player_id
+                    )
+
         gallery = {p.player_id: p for p in snapshot.players}
         claimed_gpids = set()
 
         for cpid, cplayer in canon_gallery.items():
             if cplayer.confirmed_jersey_number is not None:
-                if cplayer.confirmed_jersey_number in gallery_by_num:
-                    gpid = gallery_by_num[cplayer.confirmed_jersey_number]
+                c_role, c_team = _profile_role_and_team(
+                    cplayer, canon_assign, base_engine, matcher.roles, matcher.teams
+                )
+                gpid = gallery_by_key.get((c_role, c_team, cplayer.confirmed_jersey_number))
+                if gpid is None and c_team != "UNKNOWN":
+                    gpid = gallery_by_key.get((c_role, "UNKNOWN", cplayer.confirmed_jersey_number))
+                if gpid is not None and gpid not in claimed_gpids:
                     cpid_to_gpid[cpid] = gpid
                     claimed_gpids.add(gpid)
                 else:
                     gallery[cplayer.player_id] = cplayer
                     cpid_to_gpid[cpid] = cplayer.player_id
-                    gallery_by_num[cplayer.confirmed_jersey_number] = cplayer.player_id
+                    gallery_by_key[c_role, c_team, cplayer.confirmed_jersey_number] = (
+                        cplayer.player_id
+                    )
                     claimed_gpids.add(cplayer.player_id)
 
         for cpid, cplayer in canon_gallery.items():
@@ -1724,7 +1850,7 @@ def reconcile_canonical_revision(
                 if d.outcome == DecisionOutcome.INSUFFICIENT
             ),
         )
-        put_dual_stream_plan(connection, match_id, plan, players=final_players)
+        put_dual_stream_plan(connection, match_id, plan, players=final_players, matcher=matcher)
         summary = {
             outcome.value: sum(d.outcome == outcome for d in plan.decisions)
             for outcome in DecisionOutcome

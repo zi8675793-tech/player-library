@@ -11,12 +11,14 @@ new contract does not yet have a definition under app/contracts/.
 
 import math
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
 import numpy as np
 from PIL import Image
+
+from app.features.stitch import bbox_iou
 
 
 @dataclass(frozen=True)
@@ -77,6 +79,89 @@ def assess_image_quality(image: np.ndarray) -> float:
         return 0.0
     exposure = min(1.0, brightness / 85, (255 - brightness) / 50) * (1 - clipped)
     return float(np.clip(sharpness / (sharpness + 100) * exposure, 0, 1))
+
+
+def needs_ocr_recheck(
+    prediction: JerseyNumberPrediction,
+    *,
+    min_support_frames: int = 2,
+    min_track_confidence: float = 0.85,
+    min_vote_margin: float = 0.15,
+) -> bool:
+    """Return True when a track OCR summary warrants extra unsampled frame checks.
+
+    Triggers on isolated single-digit votes (e.g. '0' alone, which often stems from
+    occluding the leading digit of '10'/'20'/'30') or borderline track votes near
+    confirmation thresholds when more frames may uncover a complete read.
+    """
+    if not prediction.votes:
+        return False
+
+    single_digits = [n for n in prediction.votes if 0 <= n <= 9]
+    two_digits = [n for n in prediction.votes if n >= 10]
+    if single_digits and (
+        not two_digits or prediction.number is None or (0 <= prediction.number <= 9)
+    ):
+        return True
+
+    if prediction.number is None:
+        return True
+
+    best = prediction.number
+    if prediction.confidence < min(1.0, min_track_confidence + 0.05):
+        return True
+    if prediction.votes.get(best, 0.0) < min_support_frames + 0.5:
+        return True
+
+    for num, vote_sum in prediction.votes.items():
+        if (
+            num != best
+            and vote_sum >= 0.8
+            and prediction.confidence - vote_sum < min_vote_margin + 0.10
+        ):
+            return True
+    return False
+
+
+def select_ocr_recheck_candidates(
+    candidates: Sequence[tuple[float, int, np.ndarray, Sequence[float], int]],
+    selected_frame_indices: Iterable[int],
+    *,
+    same_frame_boxes: Mapping[int, Sequence[tuple[int, Sequence[float]]]] | None = None,
+    track_id: int | None = None,
+    max_extra: int = 6,
+    min_frame_spacing: int = 2,
+    max_overlap_iou: float = 0.20,
+) -> list[tuple[float, int, np.ndarray, Sequence[float], int]]:
+    """Pick high-quality, non-overlapping, temporally spaced unsampled frames for OCR."""
+    if max_extra <= 0:
+        return []
+    chosen_frames = set(selected_frame_indices)
+    pool: list[tuple[float, int, np.ndarray, Sequence[float], int]] = []
+    for item in candidates:
+        quality, f_idx, _bgr, bbox, _bucket = item
+        if f_idx in chosen_frames or quality <= 0:
+            continue
+        if same_frame_boxes is not None and track_id is not None:
+            overlaps = any(
+                oid != track_id and bbox_iou(bbox, obbox) > max_overlap_iou
+                for oid, obbox in same_frame_boxes.get(f_idx, ())
+            )
+            if overlaps:
+                continue
+        pool.append(item)
+
+    pool.sort(key=lambda item: (-item[0], item[1]))
+    picked: list[tuple[float, int, np.ndarray, Sequence[float], int]] = []
+    for item in pool:
+        f_idx = item[1]
+        if any(abs(f_idx - existing) < min_frame_spacing for existing in chosen_frames):
+            continue
+        picked.append(item)
+        chosen_frames.add(f_idx)
+        if len(picked) >= max_extra:
+            break
+    return picked
 
 
 class JerseyNumberExtractor:
@@ -189,6 +274,15 @@ class JerseyNumberExtractor:
             return JerseyNumberPrediction(None, 0.0, True, {}, text)
         return JerseyNumberPrediction(best, confidence, True, {best: confidence}, text)
 
+    def needs_recheck(self, prediction: JerseyNumberPrediction) -> bool:
+        """Whether initial sampled OCR votes warrant checking unsampled frames."""
+        return needs_ocr_recheck(
+            prediction,
+            min_support_frames=self.min_support_frames,
+            min_track_confidence=self.min_track_confidence,
+            min_vote_margin=self.min_vote_margin,
+        )
+
     def extract_track(self, images: Iterable[np.ndarray]) -> JerseyNumberPrediction:
         votes: dict[int, float] = {}
         supports: dict[int, int] = {}
@@ -212,7 +306,18 @@ class JerseyNumberExtractor:
         ranked = sorted(votes, key=lambda number: (-votes[number], number))
         best = ranked[0]
         confidence = votes[best] / supports[best]
-        competing = [num for num in ranked[1:] if supports[num] >= self.min_support_frames]
+        competing = [
+            num
+            for num in ranked[1:]
+            if supports[num] >= self.min_support_frames
+            and not (
+                best >= 10
+                and 0 <= num <= 9
+                and str(num) in str(best)
+                and supports[best] >= supports[num] + 1
+                and votes[best] >= 1.5 * votes[num]
+            )
+        ]
         runner = votes[competing[0]] / supports[competing[0]] if competing else 0.0
         confirmed = (
             supports[best] >= self.min_support_frames
