@@ -620,9 +620,23 @@ def put_dual_stream_metadata(
         sids: list[str] = []
         if segments:
             sids = [s if isinstance(s, str) else s.segment_id for s in segments]
-        all_sids = sorted(
+        all_sids_raw = sorted(
             set(sids) | set(all_roles.keys()) | set(all_teams.keys()) | all_transitions
         )
+        # Only insert metadata for segments that exist in dual_stream_segments
+        # (referees and unknown-role segments may not have been persisted there).
+        if all_sids_raw:
+            placeholders = ",".join("?" * len(all_sids_raw))
+            existing_sids = {
+                row[0]
+                for row in connection.execute(
+                    f"SELECT segment_id FROM dual_stream_segments WHERE match_id=? AND segment_id IN ({placeholders})",
+                    (match_id, *all_sids_raw),
+                )
+            }
+        else:
+            existing_sids = set()
+        all_sids = [sid for sid in all_sids_raw if sid in existing_sids]
 
         for sid in all_sids:
             role = all_roles.get(sid, "unknown" if all_roles else "")
