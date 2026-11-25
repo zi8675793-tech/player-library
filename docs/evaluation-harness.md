@@ -92,7 +92,18 @@ uv run python -m app.evaluation.player_timeline \
   --out var/player-timeline-acceptance/run-<timestamp>/report.json
 ```
 
-评分器先核对机器文件指纹，再读真值，最后写入新的报告。第 43 节 v3 运行仍缺目标球员的完整可见区间真值及对应的单人逐帧输出。
+评分器先核对机器文件指纹，再读真值，最后写入新的报告。v3 的整场单人可见区间真值待补齐。
+
+Phase A 冻结图库可以用 `app.evaluation.prepare_player_tracking` 生成机器文件。提前确定要查看的机器档案 ID 和目标。导出逐帧观察时校验图库与上游文件指纹，并按原片帧号和人物框恢复短轨回接前的原始轨迹编号。
+
+```bash
+uv run python -m app.evaluation.prepare_player_tracking \
+  --gallery "$frozen_gallery" --gallery-sha256 "$gallery_sha" \
+  --track-root ../data_lal_min/track --profile-id "$selected_profile" --target MIN:27 \
+  --out "$run_dir/predictions.json"
+```
+
+第 45 节已导出 v3 的 162 片段机器文件。缺少完整可见区间时，固定诊断窗外的帧应标为 `unreviewable`。此时报告的覆盖率只对应已复核范围。
 
 ### 5.2 建议并入最终发布检查
 
