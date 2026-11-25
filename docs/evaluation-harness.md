@@ -66,3 +66,42 @@ uv run python -m app.evaluation.score_benchmark \
 - `scoring_summary.json`：汇总指标卡；
 - `confusion_matrix.csv`：多球员混档矩阵；
 - `audit_failure_cases.jsonl`：逐个样本失败归因（漏检、误判、排他阻断）。
+
+## 5. 目标球员整场跟踪验收
+
+当前验收核对选定球员在完整片段范围内的跟踪质量。先固定目标球员和纳入的片段。湖人对森林狼 162 片段可先选森林狼 27 号。固定 70 样本、12 镜头面板和全场轨迹盲抽继续用于检验图库质量。
+
+- **覆盖率**用正确跟到目标的秒数除以目标球员可见的总秒数。目标可见但上游漏检、没有档案或归错的时间保留在分母。
+- **混人**报告输出到目标名下的异人秒数，以及它占已复核输出时长的比例。正确轨迹和异人轨迹同时输出的一帧仍计混人，无法复核的输出时长单列。
+- **漏跟**报告目标可见但未正确跟到的秒数，保留所有应计帧。使用原始 162 个片段时，按各片段帧率换算片段可见时长。需要按整场视频时间去除重放或重叠时，先将两份账本映射到同一套无重叠的视频帧坐标。
+
+报告保留原始秒数和比率。目标可见区间真值缺失时，报 `待测`。分母为零时评分输出 `null`。发布合格线随验收方案在评分前锁定。
+
+### 5.1 冻结输入与运行方法
+
+评分入口 `app.evaluation.player_timeline` 默认运行单人跟踪验收。它接收评测用 JSON 和各自独立保存的 SHA-256。
+
+- 两份文件均含 `match_id`、`target` 和 `clips`。`clips` 按片段 ID 列出 `fps`、`frame_count`，两份范围须一致。`target` 是评分前已选定的目标。
+- 机器文件含 `observations`。每项存 `clip_id`、`frame_idx`、`track_id`，记录实际输出给目标球员的观测帧。片段 ID 和轨迹 ID 用字符串，帧号用整数。
+- 真值文件含 `visibility`、可选 `unreviewable`。`visibility` 每项写 `clip_id`、`start_frame`、`end_frame` 和实际对应的 `track_ids`，区间含首帧、排除尾帧。球员可见但上游未给可用轨迹时，`track_ids` 为空。`unreviewable` 使用相同的半开区间表示身份无法确认的帧。评测范围内的其余帧视为已复核的不可见帧。
+
+```bash
+uv run python -m app.evaluation.player_timeline \
+  --predictions path/to/frozen-output.json --prediction-sha256 "$prediction_sha" \
+  --truth path/to/frozen-review.json --truth-sha256 "$truth_sha" \
+  --out var/player-timeline-acceptance/run-<timestamp>/report.json
+```
+
+评分器先核对机器文件指纹，再读真值，最后写入新的报告。第 43 节 v3 运行仍缺目标球员的完整可见区间真值及对应的单人逐帧输出。
+
+### 5.2 建议并入最终发布检查
+
+- **连续性和可追溯性。** 记录目标被拆成几个档案、最长连续漏跟和混人的区间，并能从片段、帧号和轨迹编号回查原画面。
+- **独立难例。** 在未用于调参的另一场比赛复验。单列同队无可读号码、遮挡后换人、短轨和裁判或场边人员等容易混人的情况，报告目标的漏跟秒数和混人秒数。
+- **实际交付流程。** 分批乱序到达、重复导入、断点续跑后，检查同一目标的最终跟踪输出能否复现。证据不足的片段保留待定和可回查的来源。
+
+### 5.3 结构化事件接入后的验收
+
+有可用的结构化事件和比赛时钟对应后，可用 `--with-events` 加测主体轨迹和最终时间线。目标、事件类型范围与时间容差提前固定。主体绑定覆盖率以目标球员的真实事件总数为分母，缺事件或缺主体均留在分母。最终时间线要求主体、事件类型和比赛时间吻合，一次真实事件最多记对一次。报告覆盖率、正确率、漏记、异人事件、错时间、重复和倒序。
+
+机器文件增加 `time_tolerance_ms` 和 `events`。机器事件字段为 `event_key`、`event_type`、`game_time_ms`、`subject` 和 `on_timeline`，按实际输出顺序保留。真值文件增加 `events`，使用同样的事件键、类型、时钟和主体引用，以 `belongs_to_target` 记录是否属于目标。`subject` 使用观察引用，允许 `null`。`game_time_ms` 按跨节递增的比赛已进行时间换算。同一事件的不同镜头和回放共用稳定 `event_key`。机器事件缺少对应时用 `null`，事件对应先于身份评分冻结。
