@@ -4,8 +4,16 @@ import sqlite3
 import numpy as np
 import pytest
 
-from app.evaluation.golden_freeze import sha
-from scripts.lal_min_gold_benchmark import frame_matches, pair_scores, retrieval, verify
+from app.evaluation.golden_freeze import read_json, sha, write_json
+from scripts.lal_min_gold_benchmark import (
+    frame_matches,
+    freeze_truth,
+    pair_scores,
+    prepare,
+    retrieval,
+    score,
+    verify,
+)
 
 
 def item(sample, clip, truth, profile, appearance=None, role="player"):
@@ -99,3 +107,80 @@ def test_geometry_uses_actual_frame_membership_instead_of_segment_range():
         == "bbox_changed"
     )
     db.close()
+
+
+def test_new_match_panel_freezes_its_team_identities_and_scores_its_own_gallery(tmp_path):
+    match_id = "20250506_OKC_DEN"
+    panel = tmp_path / "panel"
+    panel.mkdir()
+    anchor = {
+        "sample_id": "a",
+        "clip_id": "4",
+        "filename": "4.mp4",
+        "track_id": 2,
+        "frame_idx": 3,
+        "bbox_xyxy": [0, 1, 2, 3],
+    }
+    sample_plan = panel / "sample-plan.json"
+    write_json(sample_plan, {"match_id": match_id, "team_ids": ["OKC", "DEN"], "anchors": [anchor]})
+    write_json(panel / "sample-hashes.json", {sample_plan.name: sha(sample_plan)})
+
+    gallery = tmp_path / "gallery"
+    gallery.mkdir()
+    database = gallery / "player-library.sqlite3"
+    connection = sqlite3.connect(database)
+    connection.executescript(
+        "CREATE TABLE matches(match_id);"
+        "CREATE TABLE dual_stream_segments(match_id,segment_id,segment_json,feature_json,vector_blob);"
+        "CREATE TABLE dual_stream_decisions(match_id,segment_id,revision,json);"
+    )
+    segment = {
+        "video_id": "4",
+        "local_track_id": 2,
+        "start_frame": 0,
+        "end_frame": 3,
+        "observations": [{"frame_idx": 3, "bbox_xyxy": anchor["bbox_xyxy"]}],
+    }
+    appearance = np.zeros(512, dtype="<f4")
+    appearance[0] = 1
+    for match, owner in ((match_id, "okc-player"), ("20250501_LAL_MIN", "lal-player")):
+        connection.execute("INSERT INTO matches VALUES (?)", (match,))
+        connection.execute(
+            "INSERT INTO dual_stream_segments VALUES (?,?,?,?,?)",
+            (match, "4_2_0", json.dumps(segment), '{"jersey":null}', appearance.tobytes()),
+        )
+        connection.execute(
+            "INSERT INTO dual_stream_decisions VALUES (?,?,?,?)",
+            (
+                match,
+                "4_2_0",
+                1,
+                json.dumps({"outcome": "matched_existing", "target_player_id": owner}),
+            ),
+        )
+    connection.commit()
+    connection.close()
+    gallery_receipt = gallery / "artifact-hashes.json"
+    write_json(gallery_receipt, {database.name: sha(database)})
+
+    prepared = tmp_path / "machine"
+    prepare(panel, gallery, sha(gallery_receipt), prepared)
+    assert read_json(prepared / "machine.json")["rows"]["a"]["profile_id"] == "okc-player"
+
+    review = tmp_path / "review.tsv"
+    review.write_text(
+        "sample_id\tstatus\tteam\tnumber\trole\tvisible_evidence\n"
+        "a\tidentified\tOKC\t2\tplayer\tNumber and OKC jersey visible at frame 3.\n"
+    )
+    truth = tmp_path / "truth"
+    freeze_truth(panel, [review], truth)
+    assert "20250506_OKC_DEN:OKC:2" in (truth / "annotations.csv").read_text()
+    scored = tmp_path / "score"
+    score(
+        prepared,
+        sha(prepared / "machine-hashes.json"),
+        truth,
+        sha(truth / "truth-hashes.json"),
+        scored,
+    )
+    assert read_json(scored / "summary.json")["known_correct_injective"] == 1

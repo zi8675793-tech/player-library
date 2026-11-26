@@ -1,4 +1,4 @@
-"""Freeze geometry, assemble blind review labels, and score a LAL–MIN anchor panel."""
+"""Freeze geometry, assemble visual review labels, and score a basketball anchor panel."""
 
 import argparse
 import csv
@@ -17,6 +17,7 @@ from app.evaluation.golden_freeze import blind_inputs, contained, read_json, sha
 FIELDS = ("sample_id", "status", "team", "number", "role", "visible_evidence")
 STATUSES = {"identified", "referee", "other", "unresolved"}
 MATCH_ID = "20250501_LAL_MIN"
+TEAM_IDS = ("LAL", "MIN")
 
 
 def verify(root, receipt_name, expected=None):
@@ -33,16 +34,30 @@ def verify(root, receipt_name, expected=None):
 def read_panel(panel):
     digest = verify(panel, "sample-hashes.json")
     plan = read_json(panel / "sample-plan.json")
+    match_id = plan.get("match_id", MATCH_ID)
+    team_ids = plan.get("team_ids", TEAM_IDS)
+    if not isinstance(match_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", match_id):
+        raise ValueError("Invalid panel match ID")
+    if (
+        not isinstance(team_ids, (list, tuple))
+        or len(team_ids) != 2
+        or any(
+            not isinstance(team, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", team)
+            for team in team_ids
+        )
+        or team_ids[0] == team_ids[1]
+    ):
+        raise ValueError("The panel must declare two distinct team IDs")
     anchors = {a["sample_id"]: a for a in plan["anchors"]}
     if len(anchors) != len(plan["anchors"]) or not anchors:
         raise ValueError("Sample IDs must be distinct and nonempty")
     if len({(a["clip_id"], a["track_id"]) for a in anchors.values()}) != len(anchors):
         raise ValueError("The panel permits one fixed point per raw track and clip")
-    return digest, anchors
+    return digest, anchors, match_id, team_ids
 
 
 def freeze_truth(panel, reviews, out):
-    panel_digest, anchors = read_panel(panel)
+    panel_digest, anchors, match_id, team_ids = read_panel(panel)
     labels = {}
     identities_by_frame = set()
     for filename in reviews:
@@ -58,7 +73,7 @@ def freeze_truth(panel, reviews, out):
                     raise ValueError(f"Label must cite a visual observation: {sid}")
                 if row["status"] == "identified":
                     if (
-                        row["team"] not in {"LAL", "MIN"}
+                        row["team"] not in team_ids
                         or row["role"] != "player"
                         or not re.fullmatch(r"[0-9]{1,2}", row["number"])
                     ):
@@ -102,7 +117,7 @@ def freeze_truth(panel, reviews, out):
                     "frame_idx": anchor["frame_idx"],
                     "bbox_xyxy": json.dumps(anchor["bbox_xyxy"]),
                     "target_frame_ranges": json.dumps([[anchor["frame_idx"], anchor["frame_idx"]]]),
-                    "person_gt_id": f"{MATCH_ID}:{label['team']}:{num}" if is_known else "",
+                    "person_gt_id": f"{match_id}:{label['team']}:{num}" if is_known else "",
                     "team_id": label["team"],
                     "jersey_number": num,
                 }
@@ -111,6 +126,8 @@ def freeze_truth(panel, reviews, out):
         out / "truth-metadata.json",
         {
             "panel_sha256": panel_digest,
+            "match_id": match_id,
+            "team_ids": list(team_ids),
             "reviews_sha256": {str(p): sha(p) for p in reviews},
             "label_counts": dict(Counter(r["status"] for r in labels.values())),
             "scope": "Exact-frame visually reviewed identity proxy; no event time or trajectory-wide identity asserted",
@@ -122,7 +139,7 @@ def freeze_truth(panel, reviews, out):
     )
 
 
-def frame_matches(connection, anchor):
+def frame_matches(connection, anchor, *, match_id=MATCH_ID):
     clip, track, frame = anchor["clip_id"], anchor["track_id"], anchor["frame_idx"]
     prefix = f"{clip}_{track}_"
     if not clip.isdecimal() or type(track) is not int or track < 0:
@@ -130,7 +147,7 @@ def frame_matches(connection, anchor):
     matches = []
     for sid, raw, feature_json, vector in connection.execute(
         "SELECT segment_id,segment_json,feature_json,vector_blob FROM dual_stream_segments WHERE match_id=? AND segment_id GLOB ?",
-        (MATCH_ID, prefix + "*"),
+        (match_id, prefix + "*"),
     ):
         segment = json.loads(raw)
         if segment["video_id"] != clip or segment["local_track_id"] != track:
@@ -159,7 +176,7 @@ def frame_matches(connection, anchor):
         }
     (decision_json,) = connection.execute(
         "SELECT json FROM dual_stream_decisions WHERE match_id=? AND segment_id=? ORDER BY revision DESC LIMIT 1",
-        (MATCH_ID, sid),
+        (match_id, sid),
     ).fetchone()
     decision = json.loads(decision_json)
     profile_id = decision.get("target_player_id")
@@ -184,14 +201,19 @@ def frame_matches(connection, anchor):
 
 def prepare(panel, gallery, expected, out):
     with blind_inputs():
-        panel_digest, anchors = read_panel(panel)
+        panel_digest, anchors, match_id, _ = read_panel(panel)
         gallery_digest = verify(gallery, "artifact-hashes.json", expected)
         if "player-library.sqlite3" not in read_json(gallery / "artifact-hashes.json"):
             raise ValueError("The input SQLite database must be frozen")
         uri = (gallery / "player-library.sqlite3").resolve().as_uri() + "?mode=ro&immutable=1"
         with closing(sqlite3.connect(uri, uri=True)) as connection:
+            if (
+                connection.execute("SELECT 1 FROM matches WHERE match_id=?", (match_id,)).fetchone()
+                is None
+            ):
+                raise ValueError(f"Frozen gallery does not contain panel match {match_id}")
             rows = {
-                sid: {"clip_id": a["clip_id"], **frame_matches(connection, a)}
+                sid: {"clip_id": a["clip_id"], **frame_matches(connection, a, match_id=match_id)}
                 for sid, a in anchors.items()
             }
         out.mkdir()
@@ -199,6 +221,7 @@ def prepare(panel, gallery, expected, out):
             out / "machine.json",
             {
                 "panel_sha256": panel_digest,
+                "match_id": match_id,
                 "gallery_sha256": gallery_digest,
                 "gallery": str(gallery.resolve()),
                 "rows": rows,
@@ -329,8 +352,12 @@ def score(prepared, machine_hash, truth, truth_hash, out):
     verify(prepared, "machine-hashes.json", machine_hash)
     verify(truth, "truth-hashes.json", truth_hash)
     machine = read_json(prepared / "machine.json")
-    if machine["panel_sha256"] != read_json(truth / "truth-metadata.json")["panel_sha256"]:
+    truth_metadata = read_json(truth / "truth-metadata.json")
+    if machine["panel_sha256"] != truth_metadata["panel_sha256"]:
         raise ValueError("Labels and frozen geometry refer to different samples")
+    match_id = machine.get("match_id", MATCH_ID)
+    if truth_metadata.get("match_id", MATCH_ID) != match_id:
+        raise ValueError("Labels and frozen geometry refer to different matches")
     with (truth / "annotations.csv").open(newline="", encoding="utf-8") as stream:
         rows = [
             {**label, **machine["rows"][label["sample_id"]], "truth": label["person_gt_id"]}
@@ -355,6 +382,7 @@ def score(prepared, machine_hash, truth, truth_hash, out):
         out / "summary.json",
         {
             "gallery": machine["gallery"],
+            "match_id": match_id,
             "samples": len(rows),
             "geometry": dict(Counter(r["geometry"] for r in rows)),
             "truth_statuses": dict(Counter(r["status"] for r in rows)),
