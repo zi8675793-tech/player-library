@@ -297,22 +297,11 @@ def run_hard_machine_checks(
 
 
 def snapshot_code(repo_root: Path, out: Path) -> dict[str, str]:
+    from scripts.audit_parseq_acceptance import copy_machine_sources
+
     code_dir = out / "source-snapshot"
-    if code_dir.exists():
-        shutil.rmtree(code_dir)
-    code_dir.mkdir(parents=True)
-    for folder in ("app", "scripts"):
-        shutil.copytree(
-            repo_root / folder,
-            code_dir / folder,
-            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
-        )
-    for fname in ("pyproject.toml", "uv.lock", "run_real_batches.py"):
-        if (repo_root / fname).is_file():
-            shutil.copy2(repo_root / fname, code_dir / fname)
-    return {
-        p.relative_to(out).as_posix(): sha(p) for p in sorted(code_dir.rglob("*")) if p.is_file()
-    }
+    hashes = copy_machine_sources(repo_root, code_dir)
+    return {f"source-snapshot/{name}": checksum for name, checksum in hashes.items()}
 
 
 def map_old_segments_to_new(
