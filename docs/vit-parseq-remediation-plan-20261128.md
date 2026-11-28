@@ -1,5 +1,7 @@
 # ViT＋PARSeq 球员建档修改计划
 
+同日更新。用户随后将真实视频入口的默认 OCR 改为 EBQwen2.5-VL-3B BF16。本页的 PARSeq 结果是历史基线，回归命令和同号合档修复顺序仍适用。号码精度与门槛须按新模型重测。[当前默认配置](ebqwen-vit-default.md)
+
 2026-11-28。后续开发与试跑统一采用 SRITrack DINOv3 ViT-B/16 的 768 维外观特征和篮球 PARSeq 的 epoch 8 权重。现有四套测试已足以确定模型方向、优先修复的故障和回归基线。发布还需要与开发按比赛隔离的带答案样本，以及本项目视频口径的验证。当前组合在原三套数据的默认替换验收结论仍为 NO-GO。[三场验收](../var/parseq-acceptance/run-20261127T153340Z/report.md) · [MuPNIT 人工身份评测](mupnit-human-benchmark-20261127.md)
 
 试跑在现有入口显式传 `--appearance-backend vit --ocr-backend parseq`。核对 ViT 权重 SHA-256 前缀 `5f4f1fa22266` 和 PARSeq 权重前缀 `ff095cafe6cf`，将完整指纹写入运行记录。[真实片段入口](../run_real_batches.py) · [整场片段摄入入口](../scripts/ingest_lal_min_162.py)

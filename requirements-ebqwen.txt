@@ -1,0 +1,3 @@
+# Checkpoint metadata uses Transformers 4.51.3. GPU PyTorch is installed separately.
+transformers==4.51.3
+accelerate>=1.2,<2
