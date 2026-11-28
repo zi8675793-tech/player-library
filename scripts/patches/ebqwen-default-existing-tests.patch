@@ -1,0 +1,14 @@
+--- a/tests/test_ebqwen_jersey.py
++++ b/tests/test_ebqwen_jersey.py
+@@ -47 +47 @@
+-def test_real_entry_points_default_to_vit_and_parseq(monkeypatch, module, entry, flags):
++def test_real_entry_points_default_to_vit_and_ebqwen(monkeypatch, module, entry, flags):
+@@ -56 +56 @@
+-    assert observed["appearance_backend"] == "vit" and observed["ocr_backend"] == "parseq"
++    assert observed["appearance_backend"] == "vit" and observed["ocr_backend"] == "ebqwen"
+@@ -58 +58 @@
+-    for backend in ("easyocr", "ebqwen"):
++    for backend in ("easyocr", "parseq"):
+@@ -74 +74 @@
+-        assert defaults["ocr_backend"].default == "parseq"
++        assert defaults["ocr_backend"].default == "ebqwen"
