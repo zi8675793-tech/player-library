@@ -30,9 +30,12 @@ def ebqwen_model_record(weights_path: Path | None) -> dict:
             f"EBQwen checkpoint not found at {directory}; see docs/ebqwen-vit-default.md"
         )
     for name, expected in MODEL_SHARDS.items():
+        digest = hashlib.sha256()
         with (directory / name).open("rb") as stream:
-            if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
-                raise ValueError(f"EBQwen checkpoint SHA-256 mismatch: {directory / name}")
+            for block in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(block)
+        if digest.hexdigest() != expected:
+            raise ValueError(f"EBQwen checkpoint SHA-256 mismatch: {directory / name}")
     return {
         "id": MODEL_ID,
         "revision": MODEL_REVISION,
