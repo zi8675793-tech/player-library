@@ -1,0 +1,66 @@
+--- a/run_real_batches.py
++++ b/run_real_batches.py
+@@ -73,0 +74 @@
++from app.features.local_resampling import select_gap_samples  # noqa: E402
+@@ -597,0 +599 @@
++    local_resampling: bool = False,
+@@ -964,0 +967 @@
++    resampling_ledger: dict[int, dict] = {}
+@@ -975,0 +979,14 @@
++        if local_resampling and len(_rows) >= 3:
++            started_resampling = time.monotonic()
++            extra, triggers = select_gap_samples(
++                [f for f, _, _ in detection_crops], all_candidates.get(track, ())
++            )
++            if extra:
++                resampling_ledger[track] = {
++                    "track_id": track,
++                    "initial_frames": sorted(f for f, _, _ in detection_crops),
++                    "added_frames": sorted(item[1] for item in extra),
++                    "gap_triggers": triggers,
++                    "selection_seconds": time.monotonic() - started_resampling,
++                }
++                detection_crops.extend((f, bgr, q) for q, f, bgr, _, _ in extra)
+@@ -1008,0 +1026,21 @@
++    for track, entry in resampling_ledger.items():
++        entry["change_points"] = per_track_cps[track]
++        entry["subsegments"] = (
++            [
++                {
++                    "start_frame": sub[0]["frame_idx"],
++                    "end_frame": sub[-1]["frame_idx"],
++                    "observation_count": len(sub),
++                }
++                for sub in split_track_observations(eligible[track], per_track_cps[track])
++            ]
++            if per_track_cps[track]
++            else [
++                {
++                    "start_frame": eligible[track][0]["frame_idx"],
++                    "end_frame": eligible[track][-1]["frame_idx"],
++                    "observation_count": len(eligible[track]),
++                }
++            ]
++        )
++
+@@ -1333,0 +1372,2 @@
++    if local_resampling:
++        manifest["local_resampling"] = list(resampling_ledger.values())
+@@ -1503,0 +1544 @@
++    local_resampling: bool = False,
+@@ -1570,0 +1612,5 @@
++            **(
++                {"local_resampling": {"min_gap": 24, "max_extra": 24, "midpoint_radius": 3}}
++                if local_resampling
++                else {}
++            ),
+@@ -1634,0 +1681 @@
++                local_resampling=local_resampling,
+@@ -1759,0 +1807,5 @@
++    parser.add_argument(
++        "--local-resampling",
++        action="store_true",
++        help="Opt in to bounded gap sampling for split detection",
++    )
+@@ -1772,0 +1825 @@
++        local_resampling=args.local_resampling,
