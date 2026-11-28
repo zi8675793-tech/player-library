@@ -4,7 +4,7 @@ import argparse
 from pathlib import Path
 
 DEFAULT_APPEARANCE_BACKEND = "vit"
-DEFAULT_OCR_BACKEND = "ebqwen"
+DEFAULT_OCR_BACKEND = "parseq"
 
 
 def add_feature_backend_arguments(parser: argparse.ArgumentParser) -> None:
