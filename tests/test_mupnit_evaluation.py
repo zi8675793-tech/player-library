@@ -113,6 +113,17 @@ def test_complete_firewall_prepare_then_external_pin_score(tmp_path):
     (root / "clip-plan.json").write_text(
         json.dumps([dict(game=game, sequence=sequence, clip=clip, source_start=0, frame_count=2)])
     )
+    original_truth = "1,1,0,0,10,10,1,1,1\n2,2,20,0,10,10,1,1,1\n"
+    (root / "acquisition-index.jsonl").write_text(
+        json.dumps(
+            {
+                "kind": "gt",
+                "path": f"evaluation-vault/{sequence}/gt.txt",
+                "sha256": hashlib.sha256(original_truth.encode()).hexdigest(),
+            }
+        )
+        + "\n"
+    )
     for model, profiles in [
         ("osnet_easyocr", ["p", "p"]),
         ("vit_easyocr", ["p", "q"]),
@@ -168,7 +179,7 @@ def test_complete_firewall_prepare_then_external_pin_score(tmp_path):
     # The answer directory is created only AFTER all predictions and geometry freeze.
     vault = tmp_path / "evaluation-vault"
     (vault / sequence).mkdir(parents=True)
-    (vault / sequence / "gt.txt").write_text("1,1,0,0,10,10,1,1,1\n2,2,20,0,10,10,1,1,1\n")
+    (vault / sequence / "gt.txt").write_text(original_truth)
     score = command + [
         "score",
         "--prepared",

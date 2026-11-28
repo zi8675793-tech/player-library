@@ -38,6 +38,13 @@ def prepare(root, outputs, destination):
     sys.addaudithook(deny_truth)
     destination.mkdir(parents=True, exist_ok=False)
     plan = read(root / "clip-plan.json")
+    truth_receipts = {}
+    for line in (root / "acquisition-index.jsonl").read_text().splitlines():
+        receipt = json.loads(line)
+        if receipt["kind"] == "gt":
+            truth_receipts[Path(receipt["path"]).parts[-2]] = receipt["sha256"]
+    if not {item["sequence"] for item in plan} <= truth_receipts.keys():
+        raise ValueError("Missing original human-truth checksum receipt")
     games = sorted({item["game"] for item in plan})
     files = {}
     raw = {}
@@ -138,6 +145,11 @@ def prepare(root, outputs, destination):
         "models": MODELS,
         "games": games,
         "labels_read": False,
+        "truth_receipts": truth_receipts,
+        "scoring_source_sha256": {
+            str(path.resolve().relative_to(Path(__file__).resolve().parents[1])): file_sha(path)
+            for path in (Path(__file__), Path(__file__).parents[1] / "app/evaluation/mupnit.py")
+        },
         "rules": {
             "iou_primary": 0.5,
             "iou_sensitivity": 0.7,
@@ -156,15 +168,19 @@ def score(prepared, expected, vault, output):
         raise ValueError("External machine freeze hash mismatch")
     freeze = read(freeze_path)
     verify_files(prepared, freeze["files"])
+    verify_files(Path(__file__).resolve().parents[1], freeze["scoring_source_sha256"])
     if freeze["schema"] != "mupnit-machine-freeze-v1" or freeze["labels_read"] is not False:
         raise ValueError("Invalid machine freeze")
-    output.mkdir(parents=True, exist_ok=False)
     plan = read(prepared / "clip-plan.json")
+    for sequence in {item["sequence"] for item in plan}:
+        if file_sha(vault / sequence / "gt.txt") != freeze["truth_receipts"][sequence]:
+            raise ValueError("Human truth differs from original acquisition checksum")
     # This is the first point in the campaign at which human IDs are opened.
     gt = {
         sequence: read_gt(vault / sequence / "gt.txt")
         for sequence in sorted({item["sequence"] for item in plan})
     }
+    output.mkdir(parents=True, exist_ok=False)
     truth_sources = {seq: file_sha(vault / seq / "gt.txt") for seq in gt}
     result = {"machine_freeze_sha256": expected, "truth_sha256": truth_sources, "metrics": {}}
     for game in freeze["games"]:
