@@ -60,7 +60,7 @@ class SwitchPolicy:
     """The single L2 arbitration policy.  Kept free of annotations and data paths."""
 
     name: str = "l2-canonical"
-    version: str = "2026-12-02-consistency-split-preference"
+    version: str = "2026-12-02-consistency-semantic-sides"
     min_split_score: float = 1.0
     min_merge_score: float = 0.8
     min_side_appearance_cosine: float = 0.30
@@ -68,7 +68,7 @@ class SwitchPolicy:
     min_number_source: float = 0.5
     min_consistency_support: int = 2
     prefer_consistency_split: bool = False
-    min_side_conflict_support: int = 2
+    min_side_semantic_support: int = 2
     consistency_min_conflict_frames: int = 2
     consistency_min_conflict_fraction: float = 0.30
     consistency_drift_threshold: float = 0.75
@@ -244,16 +244,40 @@ class SwitchArbiter:
                 and support >= self.policy.min_consistency_support
                 and candidate.score >= self.policy.min_split_score
             )
+            outcome: SwitchOutcome = "accepted" if accepted else "pending"
             side_reason = ""
             if self.policy.prefer_consistency_split:
                 from app.features.segment_consistency import FrameConsistency, boundary_side_support
 
                 raw = tuple(FrameConsistency(**frame) for frame in frames)
+                run = tuple(f for f in raw if f.frame_idx in conflict_frames)
+                semantic = any(
+                    (
+                        f.team_distance is not None
+                        and f.team_distance > self.policy.consistency_max_team_distance
+                    )
+                    or (
+                        f.number_conflict is True
+                        and (f.number_confidence or 0)
+                        >= self.policy.consistency_min_number_confidence
+                    )
+                    for f in run
+                )
                 internal = bool(raw and conflict_frames) and (
                     min(conflict_frames) > raw[0].frame_idx
                     and max(conflict_frames) < raw[-1].frame_idx
                 )
-                if internal and evidence.get("consistency_boundary_usable", False):
+                if not semantic:
+                    # Drift alone is tracker evidence, not a person hand-off.
+                    # It may motivate head/tail trimming, never a split request.
+                    outcome = "rejected"
+                    side_reason = "drift_only_no_semantic_support; "
+                elif not internal:
+                    # A one-sided boundary is an edge conflict: trimming, not a
+                    # hard cut, is the only admissible action.
+                    outcome = "rejected"
+                    side_reason = "edge_conflict_needs_trim; "
+                elif evidence.get("consistency_boundary_usable", False):
                     left, right = boundary_side_support(
                         raw, candidate.left_frame, candidate.right_frame
                     )
@@ -265,17 +289,18 @@ class SwitchArbiter:
                         not same_number
                         and sustained
                         and different
-                        and min(left[0], right[0]) >= self.policy.min_side_conflict_support
+                        and min(left[0], right[0]) >= self.policy.min_side_semantic_support
                         and left[1]
                         and right[1]
                         and candidate.score >= self.policy.min_split_score
                     )
+                    outcome = "accepted" if accepted else "pending"
                     side_reason = (
                         f"side_support={left[0]}/{right[0]}, self_consistent={left[1]}/{right[1]}; "
                     )
             return SwitchDecision(
                 candidate,
-                "accepted" if accepted else "pending",
+                outcome,
                 "within_segment_consistency",
                 f"conflict_frames={count}/{len(frames)}, consecutive={longest}, "
                 f"support={support}, same_number={same_number}; "

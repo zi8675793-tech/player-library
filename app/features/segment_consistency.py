@@ -293,6 +293,16 @@ def analyze_segment_consistency(
                 streak = streak + 1 if b.frame_idx == a.frame_idx + 1 else 1
                 run_consecutive = max(run_consecutive, streak)
             if fraction_trigger or run_consecutive >= policy.consistency_min_conflict_frames:
+                semantic_run = any(
+                    "team_colour" in f.reasons or "jersey_number" in f.reasons for f in run
+                )
+                if policy.prefer_consistency_split and not semantic_run:
+                    # Drift-only conflicts are tracker evidence, not proof of a
+                    # person hand-off.  They may justify the separate head/tail
+                    # trim pass, never a split request that would defer the
+                    # whole segment.
+                    start = stop
+                    continue
                 boundaries = []
                 if start:
                     boundaries.append((frames[start - 1], frames[start]))
@@ -390,8 +400,36 @@ class ConsistencyContext:
         status = "unchanged"
         children = [rows]
         accepted = [d for d in decisions if d.outcome == "accepted"]
-        prefer_split = self.arbiter.policy.prefer_consistency_split and bool(accepted)
-        if decisions and any(d.outcome != "accepted" for d in decisions) and not prefer_split:
+        pending = [d for d in decisions if d.outcome == "pending"]
+        if self.arbiter.policy.prefer_consistency_split:
+            if accepted:
+                cuts = [
+                    ChangePoint(
+                        c.left_frame,
+                        c.right_frame,
+                        c.left_frame,
+                        c.right_frame,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        reason="within_segment_consistency",
+                    )
+                    for c in (d.candidate for d in accepted)
+                ]
+                children = split_track_observations(rows, cuts)
+                status = "split"
+                # Unresolved evidence defers only the child that contains it;
+                # rejected edge/drift proposals never cancel a supported cut.
+                unresolved = {f for d in pending for f in d.candidate.evidence["conflict_frames"]}
+                for child in children:
+                    if any(r["frame_idx"] in unresolved for r in child):
+                        self.pending_segment_ids.add(segment_from_rows(child).segment_id)
+            elif pending:
+                status = "pending"
+                self.pending_segment_ids.add(segment.segment_id)
+        elif decisions and any(d.outcome != "accepted" for d in decisions):
             status = "pending"
             self.pending_segment_ids.add(segment.segment_id)
         elif decisions:
@@ -412,18 +450,6 @@ class ConsistencyContext:
             ]
             children = split_track_observations(rows, cuts)
             status = "split"
-            if prefer_split:
-                # Unresolved evidence defers only the child that contains it;
-                # it cannot cancel an independently supported internal split.
-                unresolved = {
-                    f
-                    for d in decisions
-                    if d.outcome != "accepted"
-                    for f in d.candidate.evidence["conflict_frames"]
-                }
-                for child in children:
-                    if any(r["frame_idx"] in unresolved for r in child):
-                        self.pending_segment_ids.add(segment_from_rows(child).segment_id)
         self.audits[segment.segment_id] = {
             "version": "segment-consistency-v1",
             "source_segment_id": segment.segment_id,
