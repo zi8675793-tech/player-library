@@ -12,6 +12,7 @@ PROJECT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT))
 
 from app.features.dual_stream import DualStreamExtractor  # noqa: E402
+from app.features.run_profile import canonical_profile  # noqa: E402
 from app.identity.matching import IncrementalMatcher  # noqa: E402
 from app.storage.database import connect  # noqa: E402
 from app.storage.dual_stream import (  # noqa: E402
@@ -87,7 +88,7 @@ def run_order_replay(
     shutil.copy2(primary_dir / "real-run-config.json", out_run_dir / "real-run-config.json")
 
     extractor = CachedMachineExtractor(crops_dir, features, segments)
-    matcher = IncrementalMatcher(high_confidence_margin=0.0005, max_prototypes=12)
+    matcher = IncrementalMatcher(**canonical_profile().matcher_kwargs())
     db_file = out_run_dir / "real-batches.sqlite3"
     if db_file.exists():
         db_file.unlink()

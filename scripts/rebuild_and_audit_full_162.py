@@ -22,7 +22,15 @@ from typing import Any
 
 import cv2
 
-from app.features.role_team import classify_role_and_team_from_crops
+from app.features.jersey_team import (
+    GarmentObservation,
+    classify_segment_semantics,
+    detect_corpus_team_collapse,
+    learn_match_team_model,
+    low_luminance_team_labels,
+    role_team_records,
+)
+from app.features.run_profile import canonical_profile
 from app.identity.constraints import SpatioTemporalConstraintEngine
 from app.identity.matching import (
     IncrementalMatcher,
@@ -84,13 +92,14 @@ def main() -> int:
     src_conn.close()
     print(f"Total tracklet segments: {len(snapshot.segments)}")
 
-    print("Extracting multi-modal role & team attributes from crops...")
+    print("Learning per-match jersey model and segment role/team from crops...")
     t_crop0 = time.time()
-    roles: dict[str, str] = {}
-    teams: dict[str, str] = {}
+    records_by_sid: dict[str, list[dict]] = {}
     for segment in snapshot.segments:
         sid = segment.segment_id
         crops = []
+        bboxes = []
+        frame_indices = []
         for obs in segment.observations:
             if obs.crop_path:
                 cp = crops_dir / obs.crop_path
@@ -98,13 +107,53 @@ def main() -> int:
                     img = cv2.imread(str(cp))
                     if img is not None:
                         crops.append(img)
-        pred = classify_role_and_team_from_crops(crops)
-        roles[sid] = pred.role
-        teams[sid] = pred.team
+                        bboxes.append(obs.bbox_xyxy)
+                        frame_indices.append(obs.frame_idx)
+        records_by_sid[sid] = role_team_records(crops, bboxes=bboxes, frame_indices=frame_indices)
+    learning_records = [
+        record
+        for records in records_by_sid.values()
+        for record in records
+        if record.get("role") == "player"
+    ]
+    observations = [
+        observation
+        for observation in (GarmentObservation.from_record(record) for record in learning_records)
+        if observation is not None
+    ]
+    team_model = learn_match_team_model(observations)
+    usable = team_model is not None and team_model.usable
+    roles: dict[str, str] = {}
+    teams: dict[str, str] = {}
+    for sid, records in records_by_sid.items():
+        semantics = classify_segment_semantics(records, team_model)
+        roles[sid] = semantics.role
+        trusted = (
+            usable
+            and semantics.role == "player"
+            and semantics.team in {"TEAM_A", "TEAM_B"}
+            and semantics.team_confidence >= 0.55
+        )
+        teams[sid] = semantics.team if trusted else "UNKNOWN"
+    counts = {"TEAM_A": 0, "TEAM_B": 0}
+    for team in teams.values():
+        if team in counts:
+            counts[team] += 1
+    collapsed, collapse_reasons = detect_corpus_team_collapse(counts)
+    if collapsed:
+        teams = {sid: "UNKNOWN" for sid in teams}
+        print(f"  Team model collapse detected: {collapse_reasons}")
     t_crop1 = time.time()
     print(f"Extracted roles and teams for {len(roles)} segments in {t_crop1 - t_crop0:.2f}s:")
     print(f"  Roles: {dict(Counter(roles.values()))}")
     print(f"  Teams: {dict(Counter(teams.values()))}")
+    if team_model is not None:
+        print(
+            "  Team model: "
+            f"labels={team_model.labels} counts={team_model.team_counts} "
+            f"inter={team_model.inter_team_distance:.1f} "
+            f"reliability={team_model.reliability:.2f} collapsed={team_model.collapsed}"
+        )
 
     # 3. Setup target delivery SQLite database
     target_db_path = delivery_run_dir / "player-library.sqlite3"
@@ -123,13 +172,13 @@ def main() -> int:
     print("PHASE 2: RECONCILE CANONICAL REVISION CONVERGENCE")
     print("=" * 80)
 
+    profile = canonical_profile()
     matcher = IncrementalMatcher(
-        high_confidence_margin=0.0005,
-        max_prototypes=12,
+        **profile.matcher_kwargs(),
         transition_segments=transition_sids,
         roles=roles,
         teams=teams,
-        require_dual_witness=True,
+        low_luminance_teams=set(low_luminance_team_labels(team_model)),
     )
 
     db_conn = sqlite3.connect(target_db_path)
@@ -576,6 +625,7 @@ def main() -> int:
         ],
         "reconciliation_time_seconds": round(t_recon1 - t_recon0, 2),
         "total_elapsed_seconds": round(time.time() - t_start, 2),
+        "run_profile": {**profile.to_dict(), "sha256": profile.sha256()},
     }
     with open(summary_path, "w", encoding="utf-8") as f:
         json.dump(summary_payload, f, indent=2, ensure_ascii=False)

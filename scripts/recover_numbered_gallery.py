@@ -9,6 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from app.evaluation.golden_freeze import blind_inputs, read_json, sha, write_json, write_jsonl
+from app.features.run_profile import canonical_profile
 from app.identity.matching import IncrementalMatcher, IncrementalPlan
 from app.identity.numbered_recovery import recover_numbered_matches
 from app.storage.database import connect, transaction
@@ -64,11 +65,13 @@ def recover_gallery(source: Path, match_id: str, expected_hash: str, out: Path):
                 )
                 if k in snap.matcher_config
             }
+            kwargs = canonical_profile().matcher_kwargs()
+            kwargs.update(thresholds)
             matcher = IncrementalMatcher(
                 roles=snap.roles,
                 teams=snap.teams,
                 transition_segments=snap.transition_segments,
-                **thresholds,
+                **kwargs,
             )
             recovered = recover_numbered_matches(
                 snap.segments,

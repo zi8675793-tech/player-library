@@ -12,6 +12,10 @@ import time
 from pathlib import Path
 
 from app.evaluation.golden_freeze import blind_inputs
+from app.features.backend_defaults import add_feature_backend_arguments
+from app.features.jersey_team import MatchTeamModel, update_match_team_model
+from app.features.run_profile import canonical_profile
+from app.features.switch_arbiter import SwitchPolicy
 
 
 def main() -> None:
@@ -20,20 +24,81 @@ def main() -> None:
     parser.add_argument(
         "--videos", type=Path, required=True, help="Path to 20250501_LAL_MIN mp4 dir"
     )
+    parser.add_argument("--match-id", default="20250501_LAL_MIN")
     parser.add_argument("--out", type=Path, required=True, help="Output directory for evidence")
     parser.add_argument("--device", choices=("cpu", "mps", "cuda"), default="cuda")
     parser.add_argument(
         "--osnet-device",
         choices=("cpu", "mps", "cuda"),
         default=None,
-        help="Device for OSNet appearance extraction (defaults to --device)",
+        help="Device for appearance extraction (defaults to --device)",
     )
+    add_feature_backend_arguments(parser)
     parser.add_argument("--allow-download", action="store_true")
+    parser.add_argument(
+        "--defer-identity-oscillation",
+        action="store_true",
+        help=(
+            "Opt-in R3 admission: defer whole tracks whose strong OCR timeline "
+            "(conf>=0.85, non-confusable pair) alternates >=2 times; default off"
+        ),
+    )
     parser.add_argument(
         "--clips",
         nargs="+",
         default=None,
         help="Optional explicit clip IDs (defaults to all numeric track directories)",
+    )
+    parser.add_argument(
+        "--strict-switch-policy",
+        action="store_true",
+        help="Route split candidates through SwitchPolicy before writing segments",
+    )
+    parser.add_argument(
+        "--cross-clip-team-model",
+        action="store_true",
+        help=(
+            "Learn one match team model across clips and pass it to later clips; "
+            "opt-in because it also changes pre-L1a stitch verification"
+        ),
+    )
+    parser.add_argument(
+        "--stitch-after-l1a",
+        action="store_true",
+        help=(
+            "Re-arbitrate standalone short tracks after L1a segment semantics; "
+            "requires --cross-clip-team-model to have team evidence"
+        ),
+    )
+    parser.add_argument(
+        "--number-timeline-rescue",
+        action="store_true",
+        help=(
+            "Opt-in rescue: when a long track produces no change point, run an "
+            "independent PARSeq number timeline and emit a candidate on a stable "
+            "number-region change"
+        ),
+    )
+    parser.add_argument(
+        "--number-timeline-weights",
+        type=Path,
+        default=None,
+        help="Optional PARSeq weights for the number-timeline rescue",
+    )
+    parser.add_argument(
+        "--team-model-path",
+        type=Path,
+        default=None,
+        help=(
+            "Optional MatchTeamModel JSON to seed a shard; used when splitting a "
+            "long sequential ingest into parallel shards"
+        ),
+    )
+    parser.add_argument(
+        "--number-timeline-device",
+        choices=("cpu", "mps", "cuda"),
+        default=None,
+        help="Device for the number-timeline rescue (defaults to --device)",
     )
     args = parser.parse_args()
     if args.osnet_device is None:
@@ -63,6 +128,11 @@ def run(args: argparse.Namespace) -> None:
     from app.storage.repositories import Repository
     from app.workflows.incremental import _dual_stream_input
 
+    ocr_config = {}
+    profile = canonical_profile()
+    if args.ocr_backend == "ebqwen":
+        pipeline.validate_bf16_device(args.device)
+        ocr_config["ocr_model"] = pipeline.ebqwen_model_record(args.ocr_weights_path)
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     inputs = out / "machine-input"
@@ -111,15 +181,35 @@ def run(args: argparse.Namespace) -> None:
         inventory[clip] = str(video)
 
     config = {
+        "match_id": args.match_id,
         "clips": clips,
         "video_paths": inventory,
         "ocr_device": args.device,
         "osnet_device": args.osnet_device,
+        "appearance_backend": args.appearance_backend,
+        "ocr_backend": args.ocr_backend,
+        "strict_switch_policy": bool(args.strict_switch_policy),
+        "cross_clip_team_model": bool(args.cross_clip_team_model),
+        "stitch_after_l1a": bool(args.stitch_after_l1a),
+        **ocr_config,
         "extra_original_videos": sorted(
             p.name for p in video_dir.glob("*.mp4") if str(p) not in inventory.values()
         ),
         "excluded_track_dirs": sorted(
             p.name for p in input_dir.iterdir() if p.is_dir() and p.name not in clips
+        ),
+        **(
+            {
+                "defer_identity_oscillation": {
+                    "enabled": True,
+                    "conf_min": 0.85,
+                    "min_occurrences": 2,
+                    "min_transitions": 2,
+                    "exclude_glyph_confusable": True,
+                }
+            }
+            if args.defer_identity_oscillation
+            else {}
         ),
     }
     config_path = out / "run-config.json"
@@ -164,39 +254,48 @@ def run(args: argparse.Namespace) -> None:
     torch.set_num_threads(min(8, torch.get_num_threads()))
     appearance_cache: dict = {}
     ocr_cache: dict = {}
-    appearance = pipeline.make_cached_appearance(
-        pipeline.AppearanceExtractor(device=args.osnet_device), appearance_cache
-    )
-    jersey = pipeline.CachedJerseyExtractor(ocr_cache)
-    if args.device == "mps":
-        import easyocr
-
-        if not torch.backends.mps.is_available():
-            raise RuntimeError("MPS unavailable")
-        jersey.reader = easyocr.Reader(
-            ["en"], gpu="mps", download_enabled=args.allow_download, verbose=False
-        )
-    elif args.device == "cuda":
-        import easyocr
-
-        if not torch.cuda.is_available():
-            raise RuntimeError("CUDA unavailable")
-        jersey.reader = easyocr.Reader(
-            ["en"], gpu=True, download_enabled=args.allow_download, verbose=False
+    if args.appearance_backend in ("vit", "vit512"):
+        base_appearance = pipeline.ViTAppearanceExtractor(
+            weights_path=args.weights_path,
+            device=args.osnet_device,
+            use_fp16=(args.osnet_device == "cuda"),
+            projection="fc512" if args.appearance_backend == "vit512" else None,
         )
     else:
-        import easyocr
-
-        jersey.reader = easyocr.Reader(
-            ["en"], gpu=False, download_enabled=args.allow_download, verbose=False
+        base_appearance = pipeline.AppearanceExtractor(
+            weights_path=args.weights_path,
+            device=args.osnet_device,
+        )
+    appearance = pipeline.make_cached_appearance(base_appearance, appearance_cache)
+    jersey = pipeline.build_jersey_extractor(
+        ocr_backend=args.ocr_backend,
+        ocr_weights_path=args.ocr_weights_path,
+        device=args.device,
+        allow_download=args.allow_download,
+        cache=ocr_cache,
+    )
+    number_timeline_jersey = None
+    if args.number_timeline_rescue:
+        number_timeline_device = args.number_timeline_device or args.device
+        number_timeline_jersey = pipeline.PARSeqJerseyExtractor(
+            weights_path=args.number_timeline_weights,
+            device=number_timeline_device,
+            use_fp16=number_timeline_device == "cuda",
+            min_ocr_confidence=0.01,
         )
 
     extractor = pipeline.DualStreamExtractor(
         crops, jersey_extractor=jersey, appearance_extractor=appearance
     )
     db = connect(out / "machine-evidence.sqlite3")
-    match_id = "20250501_LAL_MIN"
+    match_id = args.match_id
     repo = Repository(db)
+    team_model = None
+    if args.team_model_path is not None:
+        team_model = MatchTeamModel.from_dict(
+            json.loads(args.team_model_path.read_text(encoding="utf-8"))
+        )
+    segment_semantics: dict[str, list[dict]] = {}
     try:
         db.execute(
             "CREATE TABLE IF NOT EXISTS experiment_ingested "
@@ -209,6 +308,18 @@ def run(args: argparse.Namespace) -> None:
         for clip, digest in finished.items():
             if pipeline.sha256(out / f"input-{clip}.json") != digest:
                 raise ValueError(f"Completed clip manifest changed: {clip}")
+        if finished:
+            # Resume after an interrupted run: restore the learned match model
+            # and every finished clip's segment semantics so later clips see
+            # the same state they would have in one uninterrupted pass.
+            model_path = out / "team-model.json"
+            if model_path.exists():
+                team_model = MatchTeamModel.from_dict(
+                    json.loads(model_path.read_text(encoding="utf-8"))
+                )
+            for clip in sorted(finished, key=int):
+                manifest = json.loads((out / f"input-{clip}.json").read_text(encoding="utf-8"))
+                segment_semantics.update(manifest.get("segment_semantics", {}))
         for count, clip in enumerate(clips, 1):
             if clip in finished:
                 continue
@@ -218,8 +329,39 @@ def run(args: argparse.Namespace) -> None:
                 flush=True,
             )
             segments, manifest = pipeline.load_clip(
-                clip, out, crops, appearance_extractor=appearance, jersey_extractor=jersey
+                clip,
+                out,
+                crops,
+                appearance_extractor=appearance,
+                jersey_extractor=jersey,
+                recover_short_overlaps=profile.recover_short_overlaps,
+                defer_identity_oscillation=args.defer_identity_oscillation,
+                team_model=team_model,
+                collect_semantics=args.cross_clip_team_model,
+                switch_policy=SwitchPolicy() if args.strict_switch_policy else None,
+                stitch_after_l1a=args.stitch_after_l1a,
+                number_timeline_extractor=number_timeline_jersey,
             )
+            if args.cross_clip_team_model:
+                segment_semantics.update(manifest.get("segment_semantics", {}))
+                if team_model is not None or segment_semantics:
+                    observations = pipeline._team_model_observations(
+                        segment_semantics, [segment.segment_id for segment in segments]
+                    )
+                    team_model, team_info = update_match_team_model(team_model, observations)
+                    if team_model is not None:
+                        pipeline.dump(out, "team-model.json", team_model.to_dict())
+                    pipeline.dump(
+                        out,
+                        f"team-model-{clip}.json",
+                        {
+                            "clip": clip,
+                            "sample_count": 0 if team_model is None else team_model.sample_count,
+                            "reliability": 0.0 if team_model is None else team_model.reliability,
+                            "collapsed": True if team_model is None else team_model.collapsed,
+                            "update": team_info,
+                        },
+                    )
             hashes, fingerprint = _dual_stream_input(segments, extractor)
             features = tuple(extractor.extract(segment) for segment in segments)
             with transaction(db):
@@ -261,7 +403,17 @@ def run(args: argparse.Namespace) -> None:
             or db.execute("PRAGMA foreign_key_check").fetchone()
         ):
             raise ValueError("Machine database integrity checks failed")
-        print(json.dumps({"stage": "ingestion_complete", "clips": len(clips)}), flush=True)
+        print(
+            json.dumps(
+                {
+                    "stage": "ingestion_complete",
+                    "clips": len(clips),
+                    "run_profile": profile.name,
+                    "profile_sha256": profile.sha256(),
+                }
+            ),
+            flush=True,
+        )
     finally:
         db.close()
 

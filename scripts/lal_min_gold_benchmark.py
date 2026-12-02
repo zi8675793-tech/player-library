@@ -184,7 +184,8 @@ def frame_matches(connection, anchor, *, match_id=MATCH_ID):
         profile_id = decision["evidence"]["new_player_id"]
     appearance = np.frombuffer(vector, dtype="<f4")
     if (
-        appearance.shape != (512,)
+        appearance.ndim != 1
+        or appearance.shape[0] not in (512, 768)
         or not np.isfinite(appearance).all()
         or not np.isclose(np.linalg.norm(appearance), 1)
     ):

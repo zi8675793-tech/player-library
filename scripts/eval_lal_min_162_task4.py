@@ -36,7 +36,11 @@ from typing import Any
 import cv2
 
 from app.evaluation.golden_freeze import blind_inputs, read_json, sha, write_json, write_jsonl
-from app.features.role_team import classify_role_and_team_from_crops
+from app.features.role_team import (
+    classify_corpus_roles_and_teams,
+    classify_role_and_team_from_crops,
+)
+from app.features.run_profile import canonical_profile
 from app.identity.constraints import SpatioTemporalConstraintEngine
 from app.identity.matching import (
     IncrementalMatcher,
@@ -45,7 +49,10 @@ from app.identity.matching import (
 )
 from app.storage.database import connect
 from app.storage.dual_stream import read_dual_stream_snapshot
-from app.workflows.incremental import reconcile_canonical_revision
+from app.workflows.incremental import (
+    assign_post_canonical_short_queries,
+    reconcile_canonical_revision,
+)
 
 MATCH_ID = "20250501_LAL_MIN"
 DEFAULT_PANEL = Path("var/lal-min-gold/run-20261124T113857Z/visual")
@@ -81,14 +88,32 @@ def collect_receipts(
             if path in crop_hashes:
                 raise ValueError(f"Duplicate archived crop path: {path}")
             crop_hashes[path] = crop_sha
-    if len(receipts) != 162:
+    expected_path = source / "run-config.json"
+    if expected_path.is_file():
+        expected = read_json(expected_path)
+        if expected.get("match_id") and expected["match_id"] != MATCH_ID:
+            raise ValueError(
+                f"Expected match_id={MATCH_ID}, found {expected.get('match_id')} in run-config.json"
+            )
+        if set(receipts) != set(expected["clips"]):
+            raise ValueError("Ingested clip IDs differ from frozen run-config.json")
+    elif len(receipts) != 162:
         raise ValueError(f"Expected 162 ingested clip manifests, found {len(receipts)}")
     return receipts, transitions, crop_hashes
 
 
 def classify(
-    db: sqlite3.Connection, crop_root: Path, crop_hashes: dict[str, str]
+    db: sqlite3.Connection,
+    crop_root: Path,
+    crop_hashes: dict[str, str],
+    *,
+    adaptive_palette: bool = False,
+    allow_orphan_crops: bool = False,
 ) -> tuple[dict[str, str], dict[str, str], dict[str, Any]]:
+    images_by_segment: dict[str, list[Any]] = {}
+    boxes_by_segment: dict[str, list[Any]] = {}
+    heights_by_segment: dict[str, list[int]] = {}
+    metadata_heights: dict[str, int] = {}
     roles: dict[str, str] = {}
     teams: dict[str, str] = {}
     details: dict[str, Any] = {}
@@ -99,8 +124,14 @@ def classify(
         (MATCH_ID,),
     ).fetchall()
     for index, (sid, segment_raw) in enumerate(rows, start=1):
+        segment = json.loads(segment_raw)
+        clip = str(segment["video_id"])
+        if adaptive_palette and clip not in metadata_heights:
+            meta_file = crop_root.parent / "machine-input" / "track" / clip / "video_meta.json"
+            metadata_heights[clip] = int(read_json(meta_file)["height"])
         images = []
-        for observation in json.loads(segment_raw)["observations"]:
+        bboxes = []
+        for observation in segment["observations"]:
             relative = observation["crop_path"]
             if not relative:
                 continue
@@ -114,18 +145,48 @@ def classify(
             if image is None:
                 raise ValueError(f"Unreadable archived crop: {relative}")
             images.append(image)
-        result = classify_role_and_team_from_crops(images)
-        roles[sid] = result.role
-        teams[sid] = result.team
-        details[sid] = {
-            "role_confidence": result.role_confidence,
-            "team_confidence": result.team_confidence,
-            "details": result.details,
-        }
+            bboxes.append(observation.get("bbox_xyxy"))
+        if adaptive_palette:
+            images_by_segment[sid] = images
+            boxes_by_segment[sid] = bboxes
+            heights_by_segment[sid] = [metadata_heights[clip]] * len(images)
+        else:
+            result = classify_role_and_team_from_crops(images, crop_bboxes=bboxes)
+            roles[sid] = result.role
+            teams[sid] = result.team
+            details[sid] = {
+                "role_confidence": result.role_confidence,
+                "team_confidence": result.team_confidence,
+                "details": result.details,
+            }
         if index % 500 == 0:
-            print(f"Classified {index}/{len(rows)} segments", flush=True)
+            print(f"Classified/verified {index}/{len(rows)} segments", flush=True)
     if visited != set(crop_hashes):
-        raise ValueError(f"{len(crop_hashes) - len(visited)} manifest crops were not visited")
+        orphan_count = len(crop_hashes) - len(visited)
+        if not allow_orphan_crops:
+            raise ValueError(f"{orphan_count} manifest crops were not visited")
+        print(
+            f"WARNING: {orphan_count} manifest crops belong only to segments "
+            "removed by the switch layer; accepting as orphaned evidence",
+            flush=True,
+        )
+    if adaptive_palette:
+        print(f"Calibrating match-wide team palettes from {len(visited)} crop samples", flush=True)
+        predictions = classify_corpus_roles_and_teams(
+            images_by_segment,
+            bboxes_by_segment=boxes_by_segment,
+            frame_heights_by_segment=heights_by_segment,
+        )
+        roles = {sid: item.role for sid, item in predictions.items()}
+        teams = {sid: item.team for sid, item in predictions.items()}
+        details = {
+            sid: {
+                "role_confidence": item.role_confidence,
+                "team_confidence": item.team_confidence,
+                "details": item.details,
+            }
+            for sid, item in predictions.items()
+        }
     return roles, teams, details
 
 
@@ -215,6 +276,7 @@ def export_gallery(
         "outcomes": dict(Counter(row["outcome"] for row in rows)),
         "gallery": gallery,
         "source_manifest_sha256": {clip: sha(source / f"input-{clip}.json") for clip in clips},
+        "run_profile": {**canonical_profile().to_dict(), "sha256": canonical_profile().sha256()},
         "labels_read": False,
     }
     write_json(out / "summary.json", summary)
@@ -511,7 +573,9 @@ def run_phase_b(args: argparse.Namespace, repo_root: Path, out: Path) -> int:
 
 
 def main() -> int:
+    global MATCH_ID
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--match-id", default="20250501_LAL_MIN")
     parser.add_argument("--source-run", type=Path, required=False, default=None)
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--panel", type=Path, default=DEFAULT_PANEL)
@@ -519,9 +583,12 @@ def main() -> int:
     parser.add_argument("--truth-hash", default=DEFAULT_TRUTH_HASH)
     parser.add_argument("--review-dir", type=Path, default=DEFAULT_REVIEW_DIR)
     parser.add_argument("--old-evidence-db", type=Path, default=DEFAULT_OLD_EVIDENCE_DB)
+    parser.add_argument("--adaptive-palette", action="store_true")
+    parser.add_argument("--allow-orphan-crops", action="store_true")
     parser.add_argument("--phase-a-only", action="store_true")
     parser.add_argument("--phase-b-only", action="store_true")
     args = parser.parse_args()
+    MATCH_ID = args.match_id
 
     repo_root = Path(__file__).resolve().parent.parent
     out = args.out_dir.resolve()
@@ -547,29 +614,36 @@ def main() -> int:
 
         with closing(connect(db_path)) as db:
             receipts, transitions, crop_hashes = collect_receipts(db, source)
-            roles, teams, details = classify(db, (source / "crops").resolve(), crop_hashes)
+            roles, teams, details = classify(
+                db,
+                (source / "crops").resolve(),
+                crop_hashes,
+                adaptive_palette=args.adaptive_palette,
+                allow_orphan_crops=args.allow_orphan_crops,
+            )
             print(
                 f"Classified {len(roles)} segments: roles={dict(Counter(roles.values()))}, "
                 f"teams={dict(Counter(teams.values()))}",
                 flush=True,
             )
             t0 = time.monotonic()
+            profile = canonical_profile()
             matcher = IncrementalMatcher(
-                high_confidence_margin=0.0005,
-                max_prototypes=12,
+                **profile.matcher_kwargs(),
                 transition_segments=transitions,
                 roles=roles,
                 teams=teams,
-                require_dual_witness=True,
             )
-            response = reconcile_canonical_revision(db, match_id=MATCH_ID, matcher=matcher)
+            reconcile_canonical_revision(db, match_id=MATCH_ID, matcher=matcher)
+            short_resp = assign_post_canonical_short_queries(db, match_id=MATCH_ID, matcher=matcher)
+            final_rev = short_resp.revision
             recon_s = time.monotonic() - t0
             integrity = db.execute("PRAGMA integrity_check").fetchone()[0]
             fk_errs = db.execute("PRAGMA foreign_key_check").fetchall()
             if integrity != "ok" or fk_errs:
                 raise ValueError(f"SQLite integrity failure: {integrity}, fk={fk_errs}")
             summary, final_snap = export_gallery(
-                out, db, source, response.revision, list(receipts), roles, teams, transitions
+                out, db, source, final_rev, list(receipts), roles, teams, transitions
             )
             checks = run_hard_machine_checks(final_snap, roles, teams, transitions)
 
