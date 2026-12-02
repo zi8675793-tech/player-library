@@ -222,7 +222,7 @@ def make_model(kind: str, config: dict):
         )
     from app.features import ebqwen_jersey
 
-    ebqwen_jersey._BATCH_LIMIT = 64
+    ebqwen_jersey._BATCH_LIMIT_OVERRIDE = 64
     return ebqwen_jersey.EBQwenJerseyExtractor(
         directory=Path(config["remote"]["ocr_weights"]), device="cuda"
     )

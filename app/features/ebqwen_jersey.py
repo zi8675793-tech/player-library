@@ -19,7 +19,22 @@ from app.features.jersey_number import (
 from app.features.models.ebqwen import EBQwenBF16
 from app.features.ocr_calibration import ScoreCalibration
 
-_BATCH_LIMIT = max(1, int(os.environ.get("EBQWEN_BATCH_LIMIT", "8")))
+_BATCH_LIMIT_DEFAULT = 8
+_BATCH_LIMIT_OVERRIDE: int | None = None
+
+
+def batch_limit() -> int:
+    """Read ``EBQWEN_BATCH_LIMIT`` at call time.
+
+    A module-level constant would be frozen by whichever module imported this
+    one first, so an environment pin set later (preflight, arm configs) would
+    silently have no effect.  ``_BATCH_LIMIT_OVERRIDE`` exists for the autotune
+    probe only.
+    """
+    if _BATCH_LIMIT_OVERRIDE is not None:
+        return max(1, int(_BATCH_LIMIT_OVERRIDE))
+    raw = os.environ.get("EBQWEN_BATCH_LIMIT")
+    return max(1, int(raw)) if raw is not None and raw.strip() else _BATCH_LIMIT_DEFAULT
 
 
 class EBQwenJerseyExtractor(JerseyNumberExtractor):
@@ -90,7 +105,8 @@ class EBQwenJerseyExtractor(JerseyNumberExtractor):
             raise ValueError("frame_heights length must match images length")
         if batch_size is not None and (type(batch_size) is not int or batch_size < 1):
             raise ValueError("batch_size must be a positive integer")
-        chunk_size = min(batch_size or _BATCH_LIMIT, _BATCH_LIMIT)
+        limit = batch_limit()
+        chunk_size = min(batch_size or limit, limit)
 
         results = [JerseyNumberPrediction(None, 0.0, False, {}) for _ in images]
         usable = []
