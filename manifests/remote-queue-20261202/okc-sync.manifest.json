@@ -1,0 +1,3023 @@
+{
+  "schema": "okc-sync-manifest-v1",
+  "local_counts": {
+    "compression_input": 224,
+    "downloads": 224
+  },
+  "remote_count": 80,
+  "counts": {
+    "missing": 144,
+    "identical": 80,
+    "conflict": 0
+  },
+  "rows": [
+    {
+      "clip": "1",
+      "relative_name": "1.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/1.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/1_home_team(black)_attack_failed.mp4",
+      "bytes": 38923395,
+      "sha256": "80896a1281449336699e7608aa523ef4567558ea3869c289d51788be7ddd40ac",
+      "download_sha256": "80896a1281449336699e7608aa523ef4567558ea3869c289d51788be7ddd40ac",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "1.mp4",
+        "bytes": 38923395,
+        "sha256": "80896a1281449336699e7608aa523ef4567558ea3869c289d51788be7ddd40ac"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "2",
+      "relative_name": "2.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/2.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/2_away_team(white)_attack_successed_2pt.mp4",
+      "bytes": 18395809,
+      "sha256": "2403db4ffa1f5337935f8fdd2d6885ff38d2f7a9bf23444ba9b73a19e9c0bbe6",
+      "download_sha256": "2403db4ffa1f5337935f8fdd2d6885ff38d2f7a9bf23444ba9b73a19e9c0bbe6",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "3",
+      "relative_name": "3.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/3.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/3_home_team(black)_attack_successed_2pt.mp4",
+      "bytes": 19152767,
+      "sha256": "e90f28df261b2e9d50e128481ac4aec1206da02e23364d5217a4920f7af0d85e",
+      "download_sha256": "e90f28df261b2e9d50e128481ac4aec1206da02e23364d5217a4920f7af0d85e",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "4",
+      "relative_name": "4.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/4.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/4_away_team(white)_attack_successed_3pt.mp4",
+      "bytes": 66300323,
+      "sha256": "563c30147642cb938cbfdbfd8fd149ade60a2a061da51e04aa2163922aa422eb",
+      "download_sha256": "563c30147642cb938cbfdbfd8fd149ade60a2a061da51e04aa2163922aa422eb",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "5",
+      "relative_name": "5.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/5.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/5_home_team(black)_attack_failed.mp4",
+      "bytes": 45423299,
+      "sha256": "aa20db692a343b6456d601f6e38c4678f1b6129ea9dc7aaffd60288728f17840",
+      "download_sha256": "aa20db692a343b6456d601f6e38c4678f1b6129ea9dc7aaffd60288728f17840",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "6",
+      "relative_name": "6.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/6.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/6_away_team(white)_attack_befouled.mp4",
+      "bytes": 9586274,
+      "sha256": "adb0d4a7f4baa3d0735404e666757db6322fd844a96f33f5d705b936e9035cb6",
+      "download_sha256": "adb0d4a7f4baa3d0735404e666757db6322fd844a96f33f5d705b936e9035cb6",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "7",
+      "relative_name": "7.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/7.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/7_away_team(white)_attack_failed.mp4",
+      "bytes": 27391354,
+      "sha256": "a06cd191a82fa11181b2c69e69dfd374872845de9b9a4a885b25a235bf8d5efb",
+      "download_sha256": "a06cd191a82fa11181b2c69e69dfd374872845de9b9a4a885b25a235bf8d5efb",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "8",
+      "relative_name": "8.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/8.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/8_home_team(black)_attack_failed.mp4",
+      "bytes": 23263427,
+      "sha256": "626c153a1e583856d1b2a0ad01a4fb0b3b340bdd344aa6290f53e563000c1a1f",
+      "download_sha256": "626c153a1e583856d1b2a0ad01a4fb0b3b340bdd344aa6290f53e563000c1a1f",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "9",
+      "relative_name": "9.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/9.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/9_away_team(white)_attack_befouled.mp4",
+      "bytes": 18146511,
+      "sha256": "46b5ca5f27bda1a664c529b9f157f7219d491be04da389c4571964f0a8785580",
+      "download_sha256": "46b5ca5f27bda1a664c529b9f157f7219d491be04da389c4571964f0a8785580",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "10",
+      "relative_name": "10.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/10.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/10_away_team(white)_attack_failed.mp4",
+      "bytes": 16324278,
+      "sha256": "53edf4305eeeb325c5b1cbf6eff7ddfb1a4a147285c57af030bfdf87a588e3f9",
+      "download_sha256": "53edf4305eeeb325c5b1cbf6eff7ddfb1a4a147285c57af030bfdf87a588e3f9",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "10.mp4",
+        "bytes": 16324278,
+        "sha256": "53edf4305eeeb325c5b1cbf6eff7ddfb1a4a147285c57af030bfdf87a588e3f9"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "11",
+      "relative_name": "11.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/11.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/11_home_team(black)_attack_failed.mp4",
+      "bytes": 31823082,
+      "sha256": "9bc67fda6f17631226ef0b4817348f758a3698ecf7753a187a24ae6093a675d8",
+      "download_sha256": "9bc67fda6f17631226ef0b4817348f758a3698ecf7753a187a24ae6093a675d8",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "11.mp4",
+        "bytes": 31823082,
+        "sha256": "9bc67fda6f17631226ef0b4817348f758a3698ecf7753a187a24ae6093a675d8"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "12",
+      "relative_name": "12.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/12.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/12_away_team(white)_attack_successed_2pt.mp4",
+      "bytes": 14030321,
+      "sha256": "ba365abc1fac6601f8718a53df1d61cb46d48df9a4f4de895cf896b30ebe9931",
+      "download_sha256": "ba365abc1fac6601f8718a53df1d61cb46d48df9a4f4de895cf896b30ebe9931",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "12.mp4",
+        "bytes": 14030321,
+        "sha256": "ba365abc1fac6601f8718a53df1d61cb46d48df9a4f4de895cf896b30ebe9931"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "13",
+      "relative_name": "13.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/13.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/13_home_team(black)_attack_successed_2pt.mp4",
+      "bytes": 29991629,
+      "sha256": "0c486a275304dc9755ae33b1e5295372ac82a44187fc9e62258f2f8b5da4d61e",
+      "download_sha256": "0c486a275304dc9755ae33b1e5295372ac82a44187fc9e62258f2f8b5da4d61e",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "13.mp4",
+        "bytes": 29991629,
+        "sha256": "0c486a275304dc9755ae33b1e5295372ac82a44187fc9e62258f2f8b5da4d61e"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "14",
+      "relative_name": "14.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/14.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/14_away_team(white)_attack_successed_2pt.mp4",
+      "bytes": 25238212,
+      "sha256": "31ed07eaa841e840c6d62d7008b315d5efa3fca35603dad8ad392bc2c5e56091",
+      "download_sha256": "31ed07eaa841e840c6d62d7008b315d5efa3fca35603dad8ad392bc2c5e56091",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "14.mp4",
+        "bytes": 25238212,
+        "sha256": "31ed07eaa841e840c6d62d7008b315d5efa3fca35603dad8ad392bc2c5e56091"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "15",
+      "relative_name": "15.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/15.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/15_home_team(black)_attack_successed_2pt.mp4",
+      "bytes": 21296813,
+      "sha256": "e1fbf906bcbf3c9d6763e3a0d3969f59b58755fbd6cbafc830971bd5bd1862e7",
+      "download_sha256": "e1fbf906bcbf3c9d6763e3a0d3969f59b58755fbd6cbafc830971bd5bd1862e7",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "15.mp4",
+        "bytes": 21296813,
+        "sha256": "e1fbf906bcbf3c9d6763e3a0d3969f59b58755fbd6cbafc830971bd5bd1862e7"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "16",
+      "relative_name": "16.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/16.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/16_away_team(white)_attack_successed_2pt.mp4",
+      "bytes": 25515080,
+      "sha256": "01d561acdde027a529f4c6ed20e1dd5f7ea21f01e6dcbd40cfea4b4f440e1405",
+      "download_sha256": "01d561acdde027a529f4c6ed20e1dd5f7ea21f01e6dcbd40cfea4b4f440e1405",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "16.mp4",
+        "bytes": 25515080,
+        "sha256": "01d561acdde027a529f4c6ed20e1dd5f7ea21f01e6dcbd40cfea4b4f440e1405"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "17",
+      "relative_name": "17.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/17.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/17_home_team(black)_attack_successed_2pt.mp4",
+      "bytes": 41564277,
+      "sha256": "b8e70f19f6f5c329ceb24d8fb090e387ef38cba9510d2ec9cefbe6260bfe7189",
+      "download_sha256": "b8e70f19f6f5c329ceb24d8fb090e387ef38cba9510d2ec9cefbe6260bfe7189",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "17.mp4",
+        "bytes": 41564277,
+        "sha256": "b8e70f19f6f5c329ceb24d8fb090e387ef38cba9510d2ec9cefbe6260bfe7189"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "18",
+      "relative_name": "18.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/18.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/18_away_team(white)_attack_befouled.mp4",
+      "bytes": 44255150,
+      "sha256": "07f5b9982af480f711dd1ed4cfec7dbf05aa93a834a2bbdec6472d18991167e9",
+      "download_sha256": "07f5b9982af480f711dd1ed4cfec7dbf05aa93a834a2bbdec6472d18991167e9",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "19",
+      "relative_name": "19.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/19.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/19_away_team(white)_attack_successed_2pt.mp4",
+      "bytes": 16965946,
+      "sha256": "a3b6d23fc215357384a2c22e2711781069360240e97c590514ff07613f7ba04d",
+      "download_sha256": "a3b6d23fc215357384a2c22e2711781069360240e97c590514ff07613f7ba04d",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "20",
+      "relative_name": "20.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/20.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/20_home_team(black)_attack_successed_2pt.mp4",
+      "bytes": 21162509,
+      "sha256": "aac55134a2fbdf5255bbb8006f0e8fa50c2b109ae762826b0279d3dad341da7a",
+      "download_sha256": "aac55134a2fbdf5255bbb8006f0e8fa50c2b109ae762826b0279d3dad341da7a",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "21",
+      "relative_name": "21.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/21.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/21_away_team(white)_attack_failed.mp4",
+      "bytes": 23144387,
+      "sha256": "6323e7bdd54eb5ef2ef9de57b192c2557c82086a54c84bb02c2d2463a570603f",
+      "download_sha256": "6323e7bdd54eb5ef2ef9de57b192c2557c82086a54c84bb02c2d2463a570603f",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "22",
+      "relative_name": "22.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/22.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/22_away_team(white)_steal&fastbreak_failed.mp4",
+      "bytes": 42700305,
+      "sha256": "9d21770548456b402af52cbc7f8d65c7acb3d58aae39514a0e6b2ef64f0950c8",
+      "download_sha256": "9d21770548456b402af52cbc7f8d65c7acb3d58aae39514a0e6b2ef64f0950c8",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "23",
+      "relative_name": "23.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/23.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/23_home_team(black)_attack_befouled.mp4",
+      "bytes": 10165943,
+      "sha256": "3df93e7af2af66c045c71a38f8e0d921045da6c455c8a304610ceb451a287cc9",
+      "download_sha256": "3df93e7af2af66c045c71a38f8e0d921045da6c455c8a304610ceb451a287cc9",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "24",
+      "relative_name": "24.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/24.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/24_home_team(black)_freethrow_failed.mp4",
+      "bytes": 10222506,
+      "sha256": "52d21fda618a162076e75db346e85e0379fe61d741723b534642c6a422aba163",
+      "download_sha256": "52d21fda618a162076e75db346e85e0379fe61d741723b534642c6a422aba163",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "25",
+      "relative_name": "25.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/25.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/25_away_team(white)_attack_failed.mp4",
+      "bytes": 47538247,
+      "sha256": "3d63847587a40445e71045699f62b07a86581cc9989d0b36c46d7bca25c22ccb",
+      "download_sha256": "3d63847587a40445e71045699f62b07a86581cc9989d0b36c46d7bca25c22ccb",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "26",
+      "relative_name": "26.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/26.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/26_home_team(black)_attack_successed_2pt.mp4",
+      "bytes": 12512239,
+      "sha256": "2b7fe9a0b4544dc9b3fae5c68f64763c9cf48ce22ca22eaf5146982de0f5cd4d",
+      "download_sha256": "2b7fe9a0b4544dc9b3fae5c68f64763c9cf48ce22ca22eaf5146982de0f5cd4d",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "27",
+      "relative_name": "27.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/27.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/27_away_team(white)_attack_successed_2pt.mp4",
+      "bytes": 18331114,
+      "sha256": "a380df1450c827c1355c54e0387212a212df727d3b41d51b105feb3f2bc55581",
+      "download_sha256": "a380df1450c827c1355c54e0387212a212df727d3b41d51b105feb3f2bc55581",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "28",
+      "relative_name": "28.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/28.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/28_away_team(white)_steal&fastbreak_successed_2pt.mp4",
+      "bytes": 34086601,
+      "sha256": "1ceda9d281032432d5ba4e7d9938c3b30b1c30df1528a4a082c36998583fdc29",
+      "download_sha256": "1ceda9d281032432d5ba4e7d9938c3b30b1c30df1528a4a082c36998583fdc29",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "29",
+      "relative_name": "29.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/29.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/29_home_team(black)_attack_successed_2pt.mp4",
+      "bytes": 29430074,
+      "sha256": "5de30b72f8c439cc62c734837d32008c7d04c63f4926f64e38e1fb0896e8c3b4",
+      "download_sha256": "5de30b72f8c439cc62c734837d32008c7d04c63f4926f64e38e1fb0896e8c3b4",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "30",
+      "relative_name": "30.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/30.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/30_home_team(black)_steal&fastbreak_befouled.mp4",
+      "bytes": 66167406,
+      "sha256": "d916283036102536fe362030721dd248b0e79f96ab8ae3212631d75403a1fad5",
+      "download_sha256": "d916283036102536fe362030721dd248b0e79f96ab8ae3212631d75403a1fad5",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "31",
+      "relative_name": "31.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/31.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/31_home_team(black)_freethrow_successed.mp4",
+      "bytes": 7502273,
+      "sha256": "b26a6c930d8e4647947eef6a65b3c14b9420eec343f269ca620b3674c67ff6bd",
+      "download_sha256": "b26a6c930d8e4647947eef6a65b3c14b9420eec343f269ca620b3674c67ff6bd",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "32",
+      "relative_name": "32.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/32.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/32_away_team(white)_attack_successed_3pt.mp4",
+      "bytes": 34042916,
+      "sha256": "b117d9e67d18aec32fc52612c1de03242228a2816071eb0aa26f93608ae56971",
+      "download_sha256": "b117d9e67d18aec32fc52612c1de03242228a2816071eb0aa26f93608ae56971",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "33",
+      "relative_name": "33.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/33.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/33_home_team(black)_attack_outside.mp4",
+      "bytes": 16407090,
+      "sha256": "19a97ba72871b00d8d5fe5edf5f3f37664ae232211dd1cb67516fdc470b12a32",
+      "download_sha256": "19a97ba72871b00d8d5fe5edf5f3f37664ae232211dd1cb67516fdc470b12a32",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "34",
+      "relative_name": "34.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/34.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/34_home_team(black)_attack_failed.mp4",
+      "bytes": 14683883,
+      "sha256": "579bb503beaaa82ade49b8209c18b1d723008fb715014eb259c7f7a500324d03",
+      "download_sha256": "579bb503beaaa82ade49b8209c18b1d723008fb715014eb259c7f7a500324d03",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "35",
+      "relative_name": "35.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/35.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/35_away_team(white)_attack_befouled.mp4",
+      "bytes": 11523810,
+      "sha256": "16a496565f2bd421ab9059fa0bc4dfbf9a9a844d4921eefd3e6e718313b30762",
+      "download_sha256": "16a496565f2bd421ab9059fa0bc4dfbf9a9a844d4921eefd3e6e718313b30762",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "36",
+      "relative_name": "36.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/36.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/36_away_team(white)_freethrow_successed.mp4",
+      "bytes": 7276684,
+      "sha256": "63cd4f5740c4962921ca9559b87e6b068ada50a80f99e95525f1da8fb827aff6",
+      "download_sha256": "63cd4f5740c4962921ca9559b87e6b068ada50a80f99e95525f1da8fb827aff6",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "37",
+      "relative_name": "37.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/37.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/37_home_team(black)_attack_failed.mp4",
+      "bytes": 34220565,
+      "sha256": "d493e097925c0c70762ba74d2d529f1004701f17268d2dcb5fca62d0894fd8b8",
+      "download_sha256": "d493e097925c0c70762ba74d2d529f1004701f17268d2dcb5fca62d0894fd8b8",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "38",
+      "relative_name": "38.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/38.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/38_away_team(white)_attack_successed_2pt.mp4",
+      "bytes": 23202208,
+      "sha256": "c25566b4fca2d454492855a437c1a475d76f1cd1e8a66271ac7ae0b075b274f2",
+      "download_sha256": "c25566b4fca2d454492855a437c1a475d76f1cd1e8a66271ac7ae0b075b274f2",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "39",
+      "relative_name": "39.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/39.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/39_home_team(black)_attack_successed_2pt.mp4",
+      "bytes": 16824277,
+      "sha256": "271099197e8de21088aec978bd95f41a8ed4e9dfad2582074170d03e2e20ac66",
+      "download_sha256": "271099197e8de21088aec978bd95f41a8ed4e9dfad2582074170d03e2e20ac66",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "40",
+      "relative_name": "40.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/40.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/40_away_team(white)_attack_failed.mp4",
+      "bytes": 48943394,
+      "sha256": "771f59ea26364c894e683c62c19391ac0d6c9234648a516bdabd76f3d8b46e31",
+      "download_sha256": "771f59ea26364c894e683c62c19391ac0d6c9234648a516bdabd76f3d8b46e31",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "41",
+      "relative_name": "41.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/41.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/41_home_team(black)_attack_failed.mp4",
+      "bytes": 39133122,
+      "sha256": "8395cf210864d7cd9f07b67996b07c5635f5a003f1a192abcd810c6f62065330",
+      "download_sha256": "8395cf210864d7cd9f07b67996b07c5635f5a003f1a192abcd810c6f62065330",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "42",
+      "relative_name": "42.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/42.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/42_home_team(black)_steal&fastbreak_successed_2pt.mp4",
+      "bytes": 26908186,
+      "sha256": "d9e17644738b37489ad98d1a761fdfdd30f78a740f01e1fd8fb28b2ae54bf15c",
+      "download_sha256": "d9e17644738b37489ad98d1a761fdfdd30f78a740f01e1fd8fb28b2ae54bf15c",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "43",
+      "relative_name": "43.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/43.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/43_away_team(white)_attack_failed.mp4",
+      "bytes": 54584324,
+      "sha256": "e253a51506cc0d0dcbd39b5010b9fa7bdcd65d1631d2adb68f1d47493d957698",
+      "download_sha256": "e253a51506cc0d0dcbd39b5010b9fa7bdcd65d1631d2adb68f1d47493d957698",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "44",
+      "relative_name": "44.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/44.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/44_home_team(black)_attack_successed_2pt.mp4",
+      "bytes": 19304064,
+      "sha256": "42dfabfd9a79311a1e00fd40235314b065c3432a4f31a84a0072b76e722d4631",
+      "download_sha256": "42dfabfd9a79311a1e00fd40235314b065c3432a4f31a84a0072b76e722d4631",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "45",
+      "relative_name": "45.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/45.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/45_away_team(white)_attack_failed.mp4",
+      "bytes": 49207290,
+      "sha256": "48a752b5a3b2d948604ae0d2fb43aa92c16485938951a8bad68d658dd46b53e9",
+      "download_sha256": "48a752b5a3b2d948604ae0d2fb43aa92c16485938951a8bad68d658dd46b53e9",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "46",
+      "relative_name": "46.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/46.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/46_home_team(black)_attack_successed_2pt.mp4",
+      "bytes": 16910895,
+      "sha256": "83e111ed87718d61c73533b2b9527c7e2c74b0ddc2a3e22970a88627dd7f6588",
+      "download_sha256": "83e111ed87718d61c73533b2b9527c7e2c74b0ddc2a3e22970a88627dd7f6588",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "47",
+      "relative_name": "47.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/47.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/47_away_team(white)_attack_failed.mp4",
+      "bytes": 27187697,
+      "sha256": "cd0c210b8991a85780cb2b4990798f3548c6db03b2263f1688e57919eb02875a",
+      "download_sha256": "cd0c210b8991a85780cb2b4990798f3548c6db03b2263f1688e57919eb02875a",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "48",
+      "relative_name": "48.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/48.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/48_home_team(black)_attack_successed_2pt.mp4",
+      "bytes": 25365368,
+      "sha256": "499303b108440a990339a39e18a5fe88a087f3297073d81fa59c9bd91893b425",
+      "download_sha256": "499303b108440a990339a39e18a5fe88a087f3297073d81fa59c9bd91893b425",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "49",
+      "relative_name": "49.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/49.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/49_away_team(white)_attack_failed.mp4",
+      "bytes": 40219328,
+      "sha256": "9295e015abcc4265e531264e493c3bd254a6dc11243ec86c85bc2fb6f764d192",
+      "download_sha256": "9295e015abcc4265e531264e493c3bd254a6dc11243ec86c85bc2fb6f764d192",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "50",
+      "relative_name": "50.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/50.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/50_home_team(black)_attack_failed.mp4",
+      "bytes": 18689398,
+      "sha256": "1c76611f2b6ba39028f41d360b561ec360ec23c8a7bf080189cc72cf106a5aec",
+      "download_sha256": "1c76611f2b6ba39028f41d360b561ec360ec23c8a7bf080189cc72cf106a5aec",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "51",
+      "relative_name": "51.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/51.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/51_away_team(white)_attack_successed_2pt.mp4",
+      "bytes": 16574678,
+      "sha256": "b5c4f5af9d8f24b29af6dc9aeeca1ba149a7868f940d37b213e526ee2564f734",
+      "download_sha256": "b5c4f5af9d8f24b29af6dc9aeeca1ba149a7868f940d37b213e526ee2564f734",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "52",
+      "relative_name": "52.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/52.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/52_home_team(black)_attack_outside.mp4",
+      "bytes": 22338691,
+      "sha256": "55bdbb4a78b09ded783fd87746fa98a3ddfb17891df7495e534fc8a93860034d",
+      "download_sha256": "55bdbb4a78b09ded783fd87746fa98a3ddfb17891df7495e534fc8a93860034d",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "53",
+      "relative_name": "53.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/53.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/53_home_team(black)_attack_failed.mp4",
+      "bytes": 25371112,
+      "sha256": "7784b1454a34233b2d7a3aacf0a5d1ef4b3cedf89b6e031d2fd71a70fcfeca7f",
+      "download_sha256": "7784b1454a34233b2d7a3aacf0a5d1ef4b3cedf89b6e031d2fd71a70fcfeca7f",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "54",
+      "relative_name": "54.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/54.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/54_away_team(white)_attack_failed.mp4",
+      "bytes": 31353192,
+      "sha256": "8fd3936eedebdf0705882fd1061e2ac47ac38a213f88f27c2078f764b26d52b0",
+      "download_sha256": "8fd3936eedebdf0705882fd1061e2ac47ac38a213f88f27c2078f764b26d52b0",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "55",
+      "relative_name": "55.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/55.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/55_home_team(black)_attack_befouled.mp4",
+      "bytes": 41446116,
+      "sha256": "4f41b2ca62b27dd2f10f4267b198d6233713be93691af30b913cf2eb44b9d02f",
+      "download_sha256": "4f41b2ca62b27dd2f10f4267b198d6233713be93691af30b913cf2eb44b9d02f",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "56",
+      "relative_name": "56.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/56.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/56_home_team(black)_freethrow_successed.mp4",
+      "bytes": 7729405,
+      "sha256": "51178e5f9e2bf30edaebdcf46a1b7a7eea3871711da0b2161884a57a36ec8d71",
+      "download_sha256": "51178e5f9e2bf30edaebdcf46a1b7a7eea3871711da0b2161884a57a36ec8d71",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "57",
+      "relative_name": "57.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/57.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/57_away_team(white)_attack_failed.mp4",
+      "bytes": 49701156,
+      "sha256": "10a6b1aef6297c85a8e4456a4eda35cc22cb51e8f4a4d2e006dd253d613f8310",
+      "download_sha256": "10a6b1aef6297c85a8e4456a4eda35cc22cb51e8f4a4d2e006dd253d613f8310",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "58",
+      "relative_name": "58.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/58.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/58_home_team(black)_attack_befouled.mp4",
+      "bytes": 16063222,
+      "sha256": "a8ca1442559e51254773958a2dbc7314e538b6eaf1e7a9562002f2be33584b2b",
+      "download_sha256": "a8ca1442559e51254773958a2dbc7314e538b6eaf1e7a9562002f2be33584b2b",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "59",
+      "relative_name": "59.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/59.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/59_home_team(black)_freethrow_successed.mp4",
+      "bytes": 7839878,
+      "sha256": "4c0341f42d1e84d66f356955fb7b475f35ec62b395ae1c712e26c69c14a4276c",
+      "download_sha256": "4c0341f42d1e84d66f356955fb7b475f35ec62b395ae1c712e26c69c14a4276c",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "60",
+      "relative_name": "60.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/60.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/60_away_team(white)_attack_failed.mp4",
+      "bytes": 41406099,
+      "sha256": "cb261cc4e1c18a80fbd78c48cee65581225716b81f73c011b2f7a01dd9a6c7de",
+      "download_sha256": "cb261cc4e1c18a80fbd78c48cee65581225716b81f73c011b2f7a01dd9a6c7de",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "61",
+      "relative_name": "61.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/61.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/61_home_team(black)_attack_successed_3pt.mp4",
+      "bytes": 36847355,
+      "sha256": "3c315cf55e38e7a76bda40a2d6f86ad4433ba6ef9e9c37b506ba8868e8c1a691",
+      "download_sha256": "3c315cf55e38e7a76bda40a2d6f86ad4433ba6ef9e9c37b506ba8868e8c1a691",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "62",
+      "relative_name": "62.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/62.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/62_home_team(black)_steal&fastbreak_befouled.mp4",
+      "bytes": 27565686,
+      "sha256": "8572ebb69279c75f97ff631c9215ef7a9c81a6c420dda49180ff7dfef25c7fcf",
+      "download_sha256": "8572ebb69279c75f97ff631c9215ef7a9c81a6c420dda49180ff7dfef25c7fcf",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "63",
+      "relative_name": "63.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/63.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/63_away_team(white)_attack_successed_2pt.mp4",
+      "bytes": 50288381,
+      "sha256": "10fc339651abe909c7260f97a132fb3168d5d00e77eabca6797dfcf60a8068d4",
+      "download_sha256": "10fc339651abe909c7260f97a132fb3168d5d00e77eabca6797dfcf60a8068d4",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "64",
+      "relative_name": "64.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/64.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/64_home_team(black)_attack_successed_2pt.mp4",
+      "bytes": 25443537,
+      "sha256": "b570de4fc8bdcbd855fbd2865376a3500fef05383ca026252272585a8214a369",
+      "download_sha256": "b570de4fc8bdcbd855fbd2865376a3500fef05383ca026252272585a8214a369",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "65",
+      "relative_name": "65.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/65.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/65_away_team(white)_attack_befouled.mp4",
+      "bytes": 11935764,
+      "sha256": "b55959766827d82ecd366919f389bee191d0d1d07ab66f3bab0d7085e8294f59",
+      "download_sha256": "b55959766827d82ecd366919f389bee191d0d1d07ab66f3bab0d7085e8294f59",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "66",
+      "relative_name": "66.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/66.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/66_away_team(white)_freethrow_successed.mp4",
+      "bytes": 7601101,
+      "sha256": "6ff77e318e99d96a1d74fb8a2be47f9ed9f21196e07c2a7e208049490ca8e8e9",
+      "download_sha256": "6ff77e318e99d96a1d74fb8a2be47f9ed9f21196e07c2a7e208049490ca8e8e9",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "67",
+      "relative_name": "67.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/67.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/67_home_team(black)_attack_outside.mp4",
+      "bytes": 45414580,
+      "sha256": "f437bdda59df9432ac27854da36c53fc23d2f670ed98e146e9971679728e7080",
+      "download_sha256": "f437bdda59df9432ac27854da36c53fc23d2f670ed98e146e9971679728e7080",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "68",
+      "relative_name": "68.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/68.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/68_away_team(white)_attack_failed.mp4",
+      "bytes": 49590914,
+      "sha256": "86949bae430229de1a107aeeb182e7534050ed2414d42d3c824a463f086225d7",
+      "download_sha256": "86949bae430229de1a107aeeb182e7534050ed2414d42d3c824a463f086225d7",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "69",
+      "relative_name": "69.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/69.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/69_home_team(black)_attack_failed.mp4",
+      "bytes": 50015255,
+      "sha256": "0a300f5836d89038c9f44d78726034ae0457c7082b5221eb09e9eaf7f860161e",
+      "download_sha256": "0a300f5836d89038c9f44d78726034ae0457c7082b5221eb09e9eaf7f860161e",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "70",
+      "relative_name": "70.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/70.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/70_away_team(white)_attack_successed_2pt.mp4",
+      "bytes": 40450395,
+      "sha256": "7bd1d595076fef24e9ef3cbedf73a96998093b3646dc98f4fedcd0b46260fe1d",
+      "download_sha256": "7bd1d595076fef24e9ef3cbedf73a96998093b3646dc98f4fedcd0b46260fe1d",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "71",
+      "relative_name": "71.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/71.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/71_home_team(black)_attack_successed_3pt.mp4",
+      "bytes": 20942843,
+      "sha256": "a223e64d55e88802cfdb63da227cee88d41d4577c691cef6948d4d455c683c80",
+      "download_sha256": "a223e64d55e88802cfdb63da227cee88d41d4577c691cef6948d4d455c683c80",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "72",
+      "relative_name": "72.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/72.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/72_away_team(white)_attack_successed_2pt.mp4",
+      "bytes": 40548929,
+      "sha256": "77afc2a1754799cb3ee769ed8ea40e6d4714a5c494aae39a66bcb6b5f1256544",
+      "download_sha256": "77afc2a1754799cb3ee769ed8ea40e6d4714a5c494aae39a66bcb6b5f1256544",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "73",
+      "relative_name": "73.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/73.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/73_home_team(black)_attack_failed.mp4",
+      "bytes": 18744960,
+      "sha256": "93f963301349fb893a9f763dea996e50bc98127359458b386de3190a30cf36bf",
+      "download_sha256": "93f963301349fb893a9f763dea996e50bc98127359458b386de3190a30cf36bf",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "74",
+      "relative_name": "74.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/74.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/74_away_team(white)_attack_outside.mp4",
+      "bytes": 24738705,
+      "sha256": "c9a347d1f8805393cc0520b940ce2ea04d6b4cb81bf532aea44cf0b2b98da4f2",
+      "download_sha256": "c9a347d1f8805393cc0520b940ce2ea04d6b4cb81bf532aea44cf0b2b98da4f2",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "75",
+      "relative_name": "75.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/75.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/75_home_team(black)_attack_successed_3pt.mp4",
+      "bytes": 31806633,
+      "sha256": "8591afe5d3ab6145d31fa296618a91401536cdc0027d61bca4a56355e1e3e4e6",
+      "download_sha256": "8591afe5d3ab6145d31fa296618a91401536cdc0027d61bca4a56355e1e3e4e6",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "76",
+      "relative_name": "76.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/76.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/76_away_team(white)_attack_outside.mp4",
+      "bytes": 22350747,
+      "sha256": "b92acf0eaf9ff49b7bdcf22100f30c06058ddb58425504a2e2a39c22735d8526",
+      "download_sha256": "b92acf0eaf9ff49b7bdcf22100f30c06058ddb58425504a2e2a39c22735d8526",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "77",
+      "relative_name": "77.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/77.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/77_away_team(white)_attack_successed_2pt.mp4",
+      "bytes": 30404320,
+      "sha256": "6a8d4b7948ed93f747bc1b3d7974f4bcb43dbd05e8db70b21b0365502f8b3cd1",
+      "download_sha256": "6a8d4b7948ed93f747bc1b3d7974f4bcb43dbd05e8db70b21b0365502f8b3cd1",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "78",
+      "relative_name": "78.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/78.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/78_home_team(black)_attack_successed_3pt.mp4",
+      "bytes": 23652520,
+      "sha256": "2fc5a30e9d0d5a209fea657586ed645d83f0611a14bc988f3c92063028f793ee",
+      "download_sha256": "2fc5a30e9d0d5a209fea657586ed645d83f0611a14bc988f3c92063028f793ee",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "79",
+      "relative_name": "79.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/79.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/79_away_team(white)_attack_failed.mp4",
+      "bytes": 31559456,
+      "sha256": "2c052e824b115818c5622dd68441f6338d7a6d28184c19cae4cd9d6124c35019",
+      "download_sha256": "2c052e824b115818c5622dd68441f6338d7a6d28184c19cae4cd9d6124c35019",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "80",
+      "relative_name": "80.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/80.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/80_home_team(black)_attack_befouled.mp4",
+      "bytes": 22629418,
+      "sha256": "9ed783f324b05d32fd0871a00c0a29e450ff6fc1dab287495c4fa5da5b429ce0",
+      "download_sha256": "9ed783f324b05d32fd0871a00c0a29e450ff6fc1dab287495c4fa5da5b429ce0",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "81",
+      "relative_name": "81.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/81.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/81_home_team(black)_attack_failed.mp4",
+      "bytes": 27482827,
+      "sha256": "4ebc3d549d5fbe002360d1c043f4ded9f0c1a47606143a0e24445035c5a5f015",
+      "download_sha256": "4ebc3d549d5fbe002360d1c043f4ded9f0c1a47606143a0e24445035c5a5f015",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "82",
+      "relative_name": "82.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/82.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/82_away_team(white)_attack_foul.mp4",
+      "bytes": 25178945,
+      "sha256": "39053aaced07e83e17bc17ae04b4abf8b8b91cdb89f9cd252869ed7a17399b92",
+      "download_sha256": "39053aaced07e83e17bc17ae04b4abf8b8b91cdb89f9cd252869ed7a17399b92",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "83",
+      "relative_name": "83.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/83.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/83_home_team(black)_attack_failed.mp4",
+      "bytes": 25494475,
+      "sha256": "8e0d27bd86a9a2ab2c8658c3cb8964c7e68faf2cb9f64b935410bc1da0837075",
+      "download_sha256": "8e0d27bd86a9a2ab2c8658c3cb8964c7e68faf2cb9f64b935410bc1da0837075",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "84",
+      "relative_name": "84.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/84.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/84_away_team(white)_attack_successed_2pt.mp4",
+      "bytes": 22484821,
+      "sha256": "4dd66ec7b604614d2d697aab77d8756f0c823d8b289f62a04770463980069f64",
+      "download_sha256": "4dd66ec7b604614d2d697aab77d8756f0c823d8b289f62a04770463980069f64",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "85",
+      "relative_name": "85.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/85.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/85_home_team(black)_attack_failed.mp4",
+      "bytes": 41069681,
+      "sha256": "480adc315100696b6c3cffa155982b2d452e499515bfb25e811e83560c26b8f0",
+      "download_sha256": "480adc315100696b6c3cffa155982b2d452e499515bfb25e811e83560c26b8f0",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "86",
+      "relative_name": "86.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/86.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/86_away_team(white)_attack_successed_2pt.mp4",
+      "bytes": 44716261,
+      "sha256": "79fe5ea7c6fe46ed64deceaa47d973cb45c4e3989ae8743aa9f5c9b4877f0f47",
+      "download_sha256": "79fe5ea7c6fe46ed64deceaa47d973cb45c4e3989ae8743aa9f5c9b4877f0f47",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "87",
+      "relative_name": "87.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/87.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/87_home_team(black)_attack_failed.mp4",
+      "bytes": 47300014,
+      "sha256": "25c5c90520b549fe54ece9d66305a861dee6f940f33212cf41341a45d2a93a95",
+      "download_sha256": "25c5c90520b549fe54ece9d66305a861dee6f940f33212cf41341a45d2a93a95",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "88",
+      "relative_name": "88.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/88.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/88_home_team(black)_steal&fastbreak_successed_2pt.mp4",
+      "bytes": 18658899,
+      "sha256": "435bba4b0771ffc90512f3fbd69b80f1ba8f2ec5ef70eeb1edef357b59d1d5bf",
+      "download_sha256": "435bba4b0771ffc90512f3fbd69b80f1ba8f2ec5ef70eeb1edef357b59d1d5bf",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "89",
+      "relative_name": "89.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/89.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/89_away_team(white)_attack_befouled.mp4",
+      "bytes": 14433934,
+      "sha256": "b60450d0e7228b2b9c72622df21849b171478befc6b537fb647d2b4a28280219",
+      "download_sha256": "b60450d0e7228b2b9c72622df21849b171478befc6b537fb647d2b4a28280219",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "90",
+      "relative_name": "90.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/90.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/90_away_team(white)_attack_failed.mp4",
+      "bytes": 34768755,
+      "sha256": "6472ad9f3d04f046e5bdd0362d685bced0919086a280a2c5a24d531e9934f221",
+      "download_sha256": "6472ad9f3d04f046e5bdd0362d685bced0919086a280a2c5a24d531e9934f221",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "91",
+      "relative_name": "91.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/91.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/91_home_team(black)_attack_successed_3pt.mp4",
+      "bytes": 42564664,
+      "sha256": "fe060a57e3475df43e46b5e6b4bb9cbbb56cacef480ab05f10afc882ce181fbd",
+      "download_sha256": "fe060a57e3475df43e46b5e6b4bb9cbbb56cacef480ab05f10afc882ce181fbd",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "92",
+      "relative_name": "92.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/92.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/92_away_team(white)_attack_successed_2pt.mp4",
+      "bytes": 20247004,
+      "sha256": "8a28fed07f3e571e00741c5521fcb26f63c0dda4daaa40be5caec6019726ba30",
+      "download_sha256": "8a28fed07f3e571e00741c5521fcb26f63c0dda4daaa40be5caec6019726ba30",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "93",
+      "relative_name": "93.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/93.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/93_home_team(black)_attack_successed_3pt.mp4",
+      "bytes": 39136171,
+      "sha256": "85c852f4f1202d224253bf0e0177c3957491e3a7f2077ed3a02afb78d37382d1",
+      "download_sha256": "85c852f4f1202d224253bf0e0177c3957491e3a7f2077ed3a02afb78d37382d1",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "94",
+      "relative_name": "94.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/94.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/94_away_team(white)_attack_failed.mp4",
+      "bytes": 22640104,
+      "sha256": "c47cc8613333725bfdf416e4a70f9f29a68f9f083a2437af73cdc8f31c7bf2ca",
+      "download_sha256": "c47cc8613333725bfdf416e4a70f9f29a68f9f083a2437af73cdc8f31c7bf2ca",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "95",
+      "relative_name": "95.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/95.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/95_home_team(black)_attack_befouled.mp4",
+      "bytes": 13924342,
+      "sha256": "60b1a52e68e5c40835a60231786706ab5ab53e7522630c5e5022013b4d7b8e7a",
+      "download_sha256": "60b1a52e68e5c40835a60231786706ab5ab53e7522630c5e5022013b4d7b8e7a",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "96",
+      "relative_name": "96.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/96.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/96_away_team(white)_attack_failed.mp4",
+      "bytes": 30510076,
+      "sha256": "ac1d18e3252902cd7dc4ea524d9ccd18599ebf84ada60466bb2ca13b6e28ddb2",
+      "download_sha256": "ac1d18e3252902cd7dc4ea524d9ccd18599ebf84ada60466bb2ca13b6e28ddb2",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "97",
+      "relative_name": "97.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/97.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/97_home_team(black)_attack_failed.mp4",
+      "bytes": 22763919,
+      "sha256": "eef7ad93afa00676f4ad028463ee7d20dee196a902c02cc0018c6ab360c86a6a",
+      "download_sha256": "eef7ad93afa00676f4ad028463ee7d20dee196a902c02cc0018c6ab360c86a6a",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "98",
+      "relative_name": "98.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/98.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/98_away_team(white)_attack_befouled.mp4",
+      "bytes": 16342854,
+      "sha256": "e8f618507a247033c845ec84b5fa2974ac8673b61b0138085acc0640e37ac664",
+      "download_sha256": "e8f618507a247033c845ec84b5fa2974ac8673b61b0138085acc0640e37ac664",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "99",
+      "relative_name": "99.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/99.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/99_home_team(black)_attack_outside.mp4",
+      "bytes": 27872156,
+      "sha256": "c60131c4707448878d7322e0ce1006a16844afcb776ed3f0f19beea04124ff38",
+      "download_sha256": "c60131c4707448878d7322e0ce1006a16844afcb776ed3f0f19beea04124ff38",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "100",
+      "relative_name": "100.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/100.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/100_home_team(black)_block&fastbreak_successed_2pt.mp4",
+      "bytes": 49950617,
+      "sha256": "aea11067b70b9a89686e9a4676eba9adf24b71685111637b8c8e657b4be5dcd9",
+      "download_sha256": "aea11067b70b9a89686e9a4676eba9adf24b71685111637b8c8e657b4be5dcd9",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "100.mp4",
+        "bytes": 49950617,
+        "sha256": "aea11067b70b9a89686e9a4676eba9adf24b71685111637b8c8e657b4be5dcd9"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "101",
+      "relative_name": "101.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/101.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/101_away_team(white)_attack_failed.mp4",
+      "bytes": 16105356,
+      "sha256": "4b4bd642a5c939b90118b45c48350f4f74499c0476d8c3429c6338ca91a63823",
+      "download_sha256": "4b4bd642a5c939b90118b45c48350f4f74499c0476d8c3429c6338ca91a63823",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "101.mp4",
+        "bytes": 16105356,
+        "sha256": "4b4bd642a5c939b90118b45c48350f4f74499c0476d8c3429c6338ca91a63823"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "102",
+      "relative_name": "102.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/102.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/102_away_team(white)_attack_successed_2pt.mp4",
+      "bytes": 18997239,
+      "sha256": "6800637d1a4c2f8bcac033e0e369823bf0d0e2169a76c92139fed5cfa8543566",
+      "download_sha256": "6800637d1a4c2f8bcac033e0e369823bf0d0e2169a76c92139fed5cfa8543566",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "102.mp4",
+        "bytes": 18997239,
+        "sha256": "6800637d1a4c2f8bcac033e0e369823bf0d0e2169a76c92139fed5cfa8543566"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "103",
+      "relative_name": "103.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/103.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/103_home_team(black)_attack_successed_3pt.mp4",
+      "bytes": 30443335,
+      "sha256": "79e50ae225aedcb855e38d7a4c7d2a240ce8b24ebdf85c0a0049f51305dfa1c7",
+      "download_sha256": "79e50ae225aedcb855e38d7a4c7d2a240ce8b24ebdf85c0a0049f51305dfa1c7",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "103.mp4",
+        "bytes": 30443335,
+        "sha256": "79e50ae225aedcb855e38d7a4c7d2a240ce8b24ebdf85c0a0049f51305dfa1c7"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "104",
+      "relative_name": "104.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/104.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/104_away_team(white)_attack_befouled.mp4",
+      "bytes": 39085770,
+      "sha256": "ea204f010d66a8e80f3748a693fcc5e2d16c63216ca16ca3bfd48fedc29dc282",
+      "download_sha256": "ea204f010d66a8e80f3748a693fcc5e2d16c63216ca16ca3bfd48fedc29dc282",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "104.mp4",
+        "bytes": 39085770,
+        "sha256": "ea204f010d66a8e80f3748a693fcc5e2d16c63216ca16ca3bfd48fedc29dc282"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "105",
+      "relative_name": "105.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/105.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/105_away_team(white)_freethrow_successed.mp4",
+      "bytes": 7456354,
+      "sha256": "a6ccb6911a707f8f082faaedbf47bdf9d8904a49fe70825694e0799d8093c719",
+      "download_sha256": "a6ccb6911a707f8f082faaedbf47bdf9d8904a49fe70825694e0799d8093c719",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "105.mp4",
+        "bytes": 7456354,
+        "sha256": "a6ccb6911a707f8f082faaedbf47bdf9d8904a49fe70825694e0799d8093c719"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "106",
+      "relative_name": "106.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/106.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/106_away_team(white)_freethrow_successed.mp4",
+      "bytes": 7845171,
+      "sha256": "808d2f20f737f29256f32208142274c6ccc00f08a10383db0c5008261aeea22a",
+      "download_sha256": "808d2f20f737f29256f32208142274c6ccc00f08a10383db0c5008261aeea22a",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "106.mp4",
+        "bytes": 7845171,
+        "sha256": "808d2f20f737f29256f32208142274c6ccc00f08a10383db0c5008261aeea22a"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "107",
+      "relative_name": "107.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/107.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/107_home_team(black)_attack_failed.mp4",
+      "bytes": 39259943,
+      "sha256": "af239bf67f57705e5213fd41164ee99e79fff024c848d261624abccb181d0d0e",
+      "download_sha256": "af239bf67f57705e5213fd41164ee99e79fff024c848d261624abccb181d0d0e",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "107.mp4",
+        "bytes": 39259943,
+        "sha256": "af239bf67f57705e5213fd41164ee99e79fff024c848d261624abccb181d0d0e"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "108",
+      "relative_name": "108.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/108.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/108_away_team(white)_attack_failed.mp4",
+      "bytes": 14275301,
+      "sha256": "2843f4211b5b169e5501b342426aebc46b92f2359df9050a8111e859e94390c8",
+      "download_sha256": "2843f4211b5b169e5501b342426aebc46b92f2359df9050a8111e859e94390c8",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "108.mp4",
+        "bytes": 14275301,
+        "sha256": "2843f4211b5b169e5501b342426aebc46b92f2359df9050a8111e859e94390c8"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "109",
+      "relative_name": "109.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/109.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/109_home_team(black)_attack_failed.mp4",
+      "bytes": 16334116,
+      "sha256": "5075aad001b203f9e24a790bf8291221b2f0ed17b1c19ca5cfa4908dfffb2d3e",
+      "download_sha256": "5075aad001b203f9e24a790bf8291221b2f0ed17b1c19ca5cfa4908dfffb2d3e",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "109.mp4",
+        "bytes": 16334116,
+        "sha256": "5075aad001b203f9e24a790bf8291221b2f0ed17b1c19ca5cfa4908dfffb2d3e"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "110",
+      "relative_name": "110.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/110.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/110_away_team(white)_attack_successed_2pt.mp4",
+      "bytes": 11692057,
+      "sha256": "8ffe54c5b1e1e869d96a5e390c448063891065fda796217daa7b13f637955151",
+      "download_sha256": "8ffe54c5b1e1e869d96a5e390c448063891065fda796217daa7b13f637955151",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "110.mp4",
+        "bytes": 11692057,
+        "sha256": "8ffe54c5b1e1e869d96a5e390c448063891065fda796217daa7b13f637955151"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "111",
+      "relative_name": "111.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/111.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/111_home_team(black)_attack_failed.mp4",
+      "bytes": 71934689,
+      "sha256": "ce38f0c2fd6a4d289a9d8f3987c717da35e5bd4f4236efa38af7328d79309ce3",
+      "download_sha256": "ce38f0c2fd6a4d289a9d8f3987c717da35e5bd4f4236efa38af7328d79309ce3",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "111.mp4",
+        "bytes": 71934689,
+        "sha256": "ce38f0c2fd6a4d289a9d8f3987c717da35e5bd4f4236efa38af7328d79309ce3"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "112",
+      "relative_name": "112.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/112.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/112_away_team(white)_attack_failed.mp4",
+      "bytes": 7100374,
+      "sha256": "cd37f3da1c20bdb5bc03789cd266bc9b4dd27bbe8e3e57fc71a654ad812e5448",
+      "download_sha256": "cd37f3da1c20bdb5bc03789cd266bc9b4dd27bbe8e3e57fc71a654ad812e5448",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "112.mp4",
+        "bytes": 7100374,
+        "sha256": "cd37f3da1c20bdb5bc03789cd266bc9b4dd27bbe8e3e57fc71a654ad812e5448"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "113",
+      "relative_name": "113.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/113.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/113_home_team(black)_steal&fastbreak_successed_2pt.mp4",
+      "bytes": 32289770,
+      "sha256": "74fd4af6c3d999f98d83eb67a9507588db5426853088c863c3b5d3345bf1e9a5",
+      "download_sha256": "74fd4af6c3d999f98d83eb67a9507588db5426853088c863c3b5d3345bf1e9a5",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "113.mp4",
+        "bytes": 32289770,
+        "sha256": "74fd4af6c3d999f98d83eb67a9507588db5426853088c863c3b5d3345bf1e9a5"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "114",
+      "relative_name": "114.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/114.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/114_away_team(white)_attack_successed_2pt.mp4",
+      "bytes": 45132392,
+      "sha256": "f05efc3d70e842d5ae6f085065993455f1dafec007c63b7c10fc6230730fb172",
+      "download_sha256": "f05efc3d70e842d5ae6f085065993455f1dafec007c63b7c10fc6230730fb172",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "114.mp4",
+        "bytes": 45132392,
+        "sha256": "f05efc3d70e842d5ae6f085065993455f1dafec007c63b7c10fc6230730fb172"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "115",
+      "relative_name": "115.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/115.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/115_home_team(black)_attack_failed.mp4",
+      "bytes": 36178829,
+      "sha256": "103ed40f0bbe89aea7f8a77f0d05abf17c537970b87610bc3c00b65befa2731d",
+      "download_sha256": "103ed40f0bbe89aea7f8a77f0d05abf17c537970b87610bc3c00b65befa2731d",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "115.mp4",
+        "bytes": 36178829,
+        "sha256": "103ed40f0bbe89aea7f8a77f0d05abf17c537970b87610bc3c00b65befa2731d"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "116",
+      "relative_name": "116.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/116.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/116_away_team(white)_attack_outside.mp4",
+      "bytes": 22805548,
+      "sha256": "bb049df95d9de80f970cd445f98851cf5b5d5a979ca4fd6431087de16a3fbff1",
+      "download_sha256": "bb049df95d9de80f970cd445f98851cf5b5d5a979ca4fd6431087de16a3fbff1",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "116.mp4",
+        "bytes": 22805548,
+        "sha256": "bb049df95d9de80f970cd445f98851cf5b5d5a979ca4fd6431087de16a3fbff1"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "117",
+      "relative_name": "117.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/117.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/117_home_team(black)_attack_failed.mp4",
+      "bytes": 30002069,
+      "sha256": "575a4b23a4bcce76185e0c7776ec10d72689a881c02f4403e5e18e4416b009bd",
+      "download_sha256": "575a4b23a4bcce76185e0c7776ec10d72689a881c02f4403e5e18e4416b009bd",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "117.mp4",
+        "bytes": 30002069,
+        "sha256": "575a4b23a4bcce76185e0c7776ec10d72689a881c02f4403e5e18e4416b009bd"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "118",
+      "relative_name": "118.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/118.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/118_away_team(white)_attack_successed_2pt.mp4",
+      "bytes": 18967540,
+      "sha256": "d03666e3af5962e8d85413489008e72504b577fa6f540d9264a8d24e8c2ac1a8",
+      "download_sha256": "d03666e3af5962e8d85413489008e72504b577fa6f540d9264a8d24e8c2ac1a8",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "118.mp4",
+        "bytes": 18967540,
+        "sha256": "d03666e3af5962e8d85413489008e72504b577fa6f540d9264a8d24e8c2ac1a8"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "119",
+      "relative_name": "119.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/119.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/119_home_team(black)_attack_successed_3pt.mp4",
+      "bytes": 14331697,
+      "sha256": "fbd1f2fd43350c030d3e4ffd2884f810b7e185a0fe2092227321120f4961d4a4",
+      "download_sha256": "fbd1f2fd43350c030d3e4ffd2884f810b7e185a0fe2092227321120f4961d4a4",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "119.mp4",
+        "bytes": 14331697,
+        "sha256": "fbd1f2fd43350c030d3e4ffd2884f810b7e185a0fe2092227321120f4961d4a4"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "120",
+      "relative_name": "120.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/120.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/120_away_team(white)_attack_outside.mp4",
+      "bytes": 25871830,
+      "sha256": "1c36079568c5552f9c2b210e2955276187b4fe2491438db3e07504b078a068b0",
+      "download_sha256": "1c36079568c5552f9c2b210e2955276187b4fe2491438db3e07504b078a068b0",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "120.mp4",
+        "bytes": 25871830,
+        "sha256": "1c36079568c5552f9c2b210e2955276187b4fe2491438db3e07504b078a068b0"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "121",
+      "relative_name": "121.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/121.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/121_home_team(black)_attack_successed_2pt.mp4",
+      "bytes": 18570667,
+      "sha256": "907779904536e87f6849baadf29ef42f9d296002a6e08ce1ff942e26dbae2144",
+      "download_sha256": "907779904536e87f6849baadf29ef42f9d296002a6e08ce1ff942e26dbae2144",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "121.mp4",
+        "bytes": 18570667,
+        "sha256": "907779904536e87f6849baadf29ef42f9d296002a6e08ce1ff942e26dbae2144"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "122",
+      "relative_name": "122.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/122.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/122_away_team(white)_attack_befouled.mp4",
+      "bytes": 38107146,
+      "sha256": "5e499518d928622b4346815d0ed38906cbfa578e509410ade7d2d632ea76424f",
+      "download_sha256": "5e499518d928622b4346815d0ed38906cbfa578e509410ade7d2d632ea76424f",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "122.mp4",
+        "bytes": 38107146,
+        "sha256": "5e499518d928622b4346815d0ed38906cbfa578e509410ade7d2d632ea76424f"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "123",
+      "relative_name": "123.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/123.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/123_home_team(black)_attack_failed.mp4",
+      "bytes": 25505097,
+      "sha256": "4c5dcb65ffac9473b042cb181fcb69f3cb77cbc7b79d9bb84f159bbf4a0d0458",
+      "download_sha256": "4c5dcb65ffac9473b042cb181fcb69f3cb77cbc7b79d9bb84f159bbf4a0d0458",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "123.mp4",
+        "bytes": 25505097,
+        "sha256": "4c5dcb65ffac9473b042cb181fcb69f3cb77cbc7b79d9bb84f159bbf4a0d0458"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "124",
+      "relative_name": "124.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/124.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/124_away_team(white)_attack_failed.mp4",
+      "bytes": 38676575,
+      "sha256": "62691b939b1bc13502ef6dc6b37e0ac45b846874a7b0c2a5ba2e308ccf03758d",
+      "download_sha256": "62691b939b1bc13502ef6dc6b37e0ac45b846874a7b0c2a5ba2e308ccf03758d",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "124.mp4",
+        "bytes": 38676575,
+        "sha256": "62691b939b1bc13502ef6dc6b37e0ac45b846874a7b0c2a5ba2e308ccf03758d"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "125",
+      "relative_name": "125.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/125.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/125_home_team(black)_attack_failed.mp4",
+      "bytes": 18751153,
+      "sha256": "fba037670bf37e0b10e600ab836757fde8176ae710ad1b18564568758db4c2b6",
+      "download_sha256": "fba037670bf37e0b10e600ab836757fde8176ae710ad1b18564568758db4c2b6",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "125.mp4",
+        "bytes": 18751153,
+        "sha256": "fba037670bf37e0b10e600ab836757fde8176ae710ad1b18564568758db4c2b6"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "126",
+      "relative_name": "126.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/126.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/126_away_team(white)_attack_successed_3pt.mp4",
+      "bytes": 40648086,
+      "sha256": "43259a6eb8a99be9a96a5fd4b44f97df5c18c47732a2ab66760a2c406e941926",
+      "download_sha256": "43259a6eb8a99be9a96a5fd4b44f97df5c18c47732a2ab66760a2c406e941926",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "126.mp4",
+        "bytes": 40648086,
+        "sha256": "43259a6eb8a99be9a96a5fd4b44f97df5c18c47732a2ab66760a2c406e941926"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "127",
+      "relative_name": "127.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/127.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/127_home_team(black)_attack_befouled.mp4",
+      "bytes": 42877949,
+      "sha256": "4f824f071641d373fa1cecf029eff4c9777fcebb1d1723d9d841ff6a891fee97",
+      "download_sha256": "4f824f071641d373fa1cecf029eff4c9777fcebb1d1723d9d841ff6a891fee97",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "127.mp4",
+        "bytes": 42877949,
+        "sha256": "4f824f071641d373fa1cecf029eff4c9777fcebb1d1723d9d841ff6a891fee97"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "128",
+      "relative_name": "128.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/128.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/128_home_team(black)_freethrow_successed.mp4",
+      "bytes": 11992277,
+      "sha256": "4371073034304d06f79921551a9d8d78c5b5fd615d51f298a63754c3e864941d",
+      "download_sha256": "4371073034304d06f79921551a9d8d78c5b5fd615d51f298a63754c3e864941d",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "128.mp4",
+        "bytes": 11992277,
+        "sha256": "4371073034304d06f79921551a9d8d78c5b5fd615d51f298a63754c3e864941d"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "129",
+      "relative_name": "129.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/129.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/129_away_team(white)_attack_successed_2pt.mp4",
+      "bytes": 42937434,
+      "sha256": "2ea9a2f93b1150a41556057d82d58d76edb6de53bc718846dc369633cc0be4b2",
+      "download_sha256": "2ea9a2f93b1150a41556057d82d58d76edb6de53bc718846dc369633cc0be4b2",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "129.mp4",
+        "bytes": 42937434,
+        "sha256": "2ea9a2f93b1150a41556057d82d58d76edb6de53bc718846dc369633cc0be4b2"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "130",
+      "relative_name": "130.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/130.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/130_away_team(white)_attack_befouled.mp4",
+      "bytes": 18985974,
+      "sha256": "01b005c36f34f7c5fd3a823e360a28148f69a1e1ea53adaa107df83c092b7474",
+      "download_sha256": "01b005c36f34f7c5fd3a823e360a28148f69a1e1ea53adaa107df83c092b7474",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "130.mp4",
+        "bytes": 18985974,
+        "sha256": "01b005c36f34f7c5fd3a823e360a28148f69a1e1ea53adaa107df83c092b7474"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "131",
+      "relative_name": "131.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/131.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/131_home_team(black)_attack_successed_2pt.mp4",
+      "bytes": 25432612,
+      "sha256": "58b41cdbb2f9b202102ddfd8e9ecd1ac447385b13770fc9a9c9c24f35d26067d",
+      "download_sha256": "58b41cdbb2f9b202102ddfd8e9ecd1ac447385b13770fc9a9c9c24f35d26067d",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "131.mp4",
+        "bytes": 25432612,
+        "sha256": "58b41cdbb2f9b202102ddfd8e9ecd1ac447385b13770fc9a9c9c24f35d26067d"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "132",
+      "relative_name": "132.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/132.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/132_away_team(white)_attack_failed.mp4",
+      "bytes": 30034389,
+      "sha256": "bb806a12f4cd8a353ff7e3337f7d11f842631e7cdc6aee14b3d1f52edd3f8364",
+      "download_sha256": "bb806a12f4cd8a353ff7e3337f7d11f842631e7cdc6aee14b3d1f52edd3f8364",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "132.mp4",
+        "bytes": 30034389,
+        "sha256": "bb806a12f4cd8a353ff7e3337f7d11f842631e7cdc6aee14b3d1f52edd3f8364"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "133",
+      "relative_name": "133.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/133.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/133_home_team(black)_attack_failed.mp4",
+      "bytes": 15983802,
+      "sha256": "c08f8136cae1fda12f1e76dc81131fb2a032fdc8b94b43c629530b2d54dcba50",
+      "download_sha256": "c08f8136cae1fda12f1e76dc81131fb2a032fdc8b94b43c629530b2d54dcba50",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "133.mp4",
+        "bytes": 15983802,
+        "sha256": "c08f8136cae1fda12f1e76dc81131fb2a032fdc8b94b43c629530b2d54dcba50"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "134",
+      "relative_name": "134.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/134.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/134_away_team(white)_attack_successed_3pt.mp4",
+      "bytes": 16315908,
+      "sha256": "661b260c033272356b78f1caebac76f43238a545c2cdf7eb1fa7c5ca8ca9467f",
+      "download_sha256": "661b260c033272356b78f1caebac76f43238a545c2cdf7eb1fa7c5ca8ca9467f",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "134.mp4",
+        "bytes": 16315908,
+        "sha256": "661b260c033272356b78f1caebac76f43238a545c2cdf7eb1fa7c5ca8ca9467f"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "135",
+      "relative_name": "135.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/135.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/135_home_team(black)_attack_outside.mp4",
+      "bytes": 22567835,
+      "sha256": "dccd4d1e263d89902b4be2a913c4d03b1da7b6d29888afda6f4190b9878fe12f",
+      "download_sha256": "dccd4d1e263d89902b4be2a913c4d03b1da7b6d29888afda6f4190b9878fe12f",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "135.mp4",
+        "bytes": 22567835,
+        "sha256": "dccd4d1e263d89902b4be2a913c4d03b1da7b6d29888afda6f4190b9878fe12f"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "136",
+      "relative_name": "136.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/136.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/136_home_team(black)_attack_successed_2pt.mp4",
+      "bytes": 20757455,
+      "sha256": "1e3abd434bb421011bd3afca221d79e82d09aa5ec2bd1e8cfd71099d8b2d9f50",
+      "download_sha256": "1e3abd434bb421011bd3afca221d79e82d09aa5ec2bd1e8cfd71099d8b2d9f50",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "136.mp4",
+        "bytes": 20757455,
+        "sha256": "1e3abd434bb421011bd3afca221d79e82d09aa5ec2bd1e8cfd71099d8b2d9f50"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "137",
+      "relative_name": "137.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/137.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/137_away_team(white)_attack_foul.mp4",
+      "bytes": 13854505,
+      "sha256": "d179f60630e798d967bb3f0573045920a2e64dbe41c93a1916fe55424c5fc447",
+      "download_sha256": "d179f60630e798d967bb3f0573045920a2e64dbe41c93a1916fe55424c5fc447",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "137.mp4",
+        "bytes": 13854505,
+        "sha256": "d179f60630e798d967bb3f0573045920a2e64dbe41c93a1916fe55424c5fc447"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "138",
+      "relative_name": "138.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/138.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/138_home_team(black)_attack_failed.mp4",
+      "bytes": 29730724,
+      "sha256": "aa82c894e72ee7335ba37deb1f095bdd1489afe3bfe1ee0aa82c256ca0e0d891",
+      "download_sha256": "aa82c894e72ee7335ba37deb1f095bdd1489afe3bfe1ee0aa82c256ca0e0d891",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "138.mp4",
+        "bytes": 29730724,
+        "sha256": "aa82c894e72ee7335ba37deb1f095bdd1489afe3bfe1ee0aa82c256ca0e0d891"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "139",
+      "relative_name": "139.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/139.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/139_home_team(black)_attack_outside.mp4",
+      "bytes": 27427639,
+      "sha256": "4b6395a833f321aba8b4cd3dd018659bb0217eaa7fe5cb67c9c0ee88eca70aa6",
+      "download_sha256": "4b6395a833f321aba8b4cd3dd018659bb0217eaa7fe5cb67c9c0ee88eca70aa6",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "139.mp4",
+        "bytes": 27427639,
+        "sha256": "4b6395a833f321aba8b4cd3dd018659bb0217eaa7fe5cb67c9c0ee88eca70aa6"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "140",
+      "relative_name": "140.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/140.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/140_away_team(white)_attack_failed.mp4",
+      "bytes": 51916585,
+      "sha256": "ed4ab49fc571c3295f01b92bbaf121d878bc41ab4494cef248b5c4114f548a7f",
+      "download_sha256": "ed4ab49fc571c3295f01b92bbaf121d878bc41ab4494cef248b5c4114f548a7f",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "140.mp4",
+        "bytes": 51916585,
+        "sha256": "ed4ab49fc571c3295f01b92bbaf121d878bc41ab4494cef248b5c4114f548a7f"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "141",
+      "relative_name": "141.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/141.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/141_home_team(black)_attack_befouled.mp4",
+      "bytes": 19065880,
+      "sha256": "e51579e5afaefd131e3426ac394efd69112ea8952da7d7882a141443fe62e8e9",
+      "download_sha256": "e51579e5afaefd131e3426ac394efd69112ea8952da7d7882a141443fe62e8e9",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "141.mp4",
+        "bytes": 19065880,
+        "sha256": "e51579e5afaefd131e3426ac394efd69112ea8952da7d7882a141443fe62e8e9"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "142",
+      "relative_name": "142.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/142.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/142_home_team(black)_freethrow_failed.mp4",
+      "bytes": 9975897,
+      "sha256": "391c604c3c1a4171121c6d48f564d2cb0e4bc818996d173721400687be40edec",
+      "download_sha256": "391c604c3c1a4171121c6d48f564d2cb0e4bc818996d173721400687be40edec",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "142.mp4",
+        "bytes": 9975897,
+        "sha256": "391c604c3c1a4171121c6d48f564d2cb0e4bc818996d173721400687be40edec"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "143",
+      "relative_name": "143.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/143.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/143_away_team(white)_attack_successed_2pt.mp4",
+      "bytes": 25258323,
+      "sha256": "f41aa4cc1607ff924815651600e278ca78bce6026586b7d937bf0c057b58b43e",
+      "download_sha256": "f41aa4cc1607ff924815651600e278ca78bce6026586b7d937bf0c057b58b43e",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "143.mp4",
+        "bytes": 25258323,
+        "sha256": "f41aa4cc1607ff924815651600e278ca78bce6026586b7d937bf0c057b58b43e"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "144",
+      "relative_name": "144.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/144.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/144_home_team(black)_attack_successed_3pt.mp4",
+      "bytes": 38943116,
+      "sha256": "349d2b1b439f3d4326237aa375e442570833be9aa95900173d571c3028fc4306",
+      "download_sha256": "349d2b1b439f3d4326237aa375e442570833be9aa95900173d571c3028fc4306",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "144.mp4",
+        "bytes": 38943116,
+        "sha256": "349d2b1b439f3d4326237aa375e442570833be9aa95900173d571c3028fc4306"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "145",
+      "relative_name": "145.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/145.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/145_away_team(white)_attack_outside.mp4",
+      "bytes": 13852074,
+      "sha256": "51f12c579d70b01e9121f5169e6dfb41cbc606eaf77055bb4799775f64c1e51a",
+      "download_sha256": "51f12c579d70b01e9121f5169e6dfb41cbc606eaf77055bb4799775f64c1e51a",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "145.mp4",
+        "bytes": 13852074,
+        "sha256": "51f12c579d70b01e9121f5169e6dfb41cbc606eaf77055bb4799775f64c1e51a"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "146",
+      "relative_name": "146.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/146.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/146_away_team(white)_attack_successed_2pt.mp4",
+      "bytes": 36778423,
+      "sha256": "e0985a43a08e3f4cfcc72ec2aced5672e2674b35789c2169ec7ef9713ec07b1c",
+      "download_sha256": "e0985a43a08e3f4cfcc72ec2aced5672e2674b35789c2169ec7ef9713ec07b1c",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "146.mp4",
+        "bytes": 36778423,
+        "sha256": "e0985a43a08e3f4cfcc72ec2aced5672e2674b35789c2169ec7ef9713ec07b1c"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "147",
+      "relative_name": "147.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/147.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/147_home_team(black)_attack_successed_3pt.mp4",
+      "bytes": 16974410,
+      "sha256": "a3ff5e041edee31daaa5b6fd710256ac3fa8300fa336eb2563d56c7cb9a3e6ec",
+      "download_sha256": "a3ff5e041edee31daaa5b6fd710256ac3fa8300fa336eb2563d56c7cb9a3e6ec",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "147.mp4",
+        "bytes": 16974410,
+        "sha256": "a3ff5e041edee31daaa5b6fd710256ac3fa8300fa336eb2563d56c7cb9a3e6ec"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "148",
+      "relative_name": "148.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/148.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/148_away_team(white)_attack_befouled.mp4",
+      "bytes": 22529514,
+      "sha256": "3d4fc33d4b415ee6b9b9a0c3fe2af62cb1bfa542d23e66bb3a6428806aef6682",
+      "download_sha256": "3d4fc33d4b415ee6b9b9a0c3fe2af62cb1bfa542d23e66bb3a6428806aef6682",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "148.mp4",
+        "bytes": 22529514,
+        "sha256": "3d4fc33d4b415ee6b9b9a0c3fe2af62cb1bfa542d23e66bb3a6428806aef6682"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "149",
+      "relative_name": "149.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/149.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/149_away_team(white)_attack_failed.mp4",
+      "bytes": 20950747,
+      "sha256": "4588722f5858eaca4ffc87b2c188a65d9515cfc53f581875aaa74e1af8f26a4d",
+      "download_sha256": "4588722f5858eaca4ffc87b2c188a65d9515cfc53f581875aaa74e1af8f26a4d",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "149.mp4",
+        "bytes": 20950747,
+        "sha256": "4588722f5858eaca4ffc87b2c188a65d9515cfc53f581875aaa74e1af8f26a4d"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "150",
+      "relative_name": "150.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/150.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/150_away_team(white)_attack_befouled.mp4",
+      "bytes": 27106467,
+      "sha256": "8ba6c1ce5d4f17450facac3f768baaed969f0c2c6eb4e1f83f6a879f939ce5b2",
+      "download_sha256": "8ba6c1ce5d4f17450facac3f768baaed969f0c2c6eb4e1f83f6a879f939ce5b2",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "150.mp4",
+        "bytes": 27106467,
+        "sha256": "8ba6c1ce5d4f17450facac3f768baaed969f0c2c6eb4e1f83f6a879f939ce5b2"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "151",
+      "relative_name": "151.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/151.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/151_home_team(black)_attack_failed.mp4",
+      "bytes": 44551589,
+      "sha256": "9facd95a707ff08ba2fd71d8f1063ac9d18a45836e87f99e69c17c520e4f7daf",
+      "download_sha256": "9facd95a707ff08ba2fd71d8f1063ac9d18a45836e87f99e69c17c520e4f7daf",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "151.mp4",
+        "bytes": 44551589,
+        "sha256": "9facd95a707ff08ba2fd71d8f1063ac9d18a45836e87f99e69c17c520e4f7daf"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "152",
+      "relative_name": "152.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/152.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/152_away_team(white)_attack_befouled.mp4",
+      "bytes": 11994464,
+      "sha256": "ebdb4525105dbc475b3dcecff096981130d78e3d8d5319f2e0b58a7132ee3b9e",
+      "download_sha256": "ebdb4525105dbc475b3dcecff096981130d78e3d8d5319f2e0b58a7132ee3b9e",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "152.mp4",
+        "bytes": 11994464,
+        "sha256": "ebdb4525105dbc475b3dcecff096981130d78e3d8d5319f2e0b58a7132ee3b9e"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "153",
+      "relative_name": "153.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/153.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/153_home_team(black)_attack_successed_3pt.mp4",
+      "bytes": 25264179,
+      "sha256": "4119c0667b189a5baafcc2d00bf62cbbb7abc74b14d3636f483a06b5f6a559c4",
+      "download_sha256": "4119c0667b189a5baafcc2d00bf62cbbb7abc74b14d3636f483a06b5f6a559c4",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "153.mp4",
+        "bytes": 25264179,
+        "sha256": "4119c0667b189a5baafcc2d00bf62cbbb7abc74b14d3636f483a06b5f6a559c4"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "154",
+      "relative_name": "154.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/154.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/154_away_team(white)_attack_befouled.mp4",
+      "bytes": 30896672,
+      "sha256": "3b3a0d825dbf6ba9c90741127c0e89c73822c11cdea461d6709a20e014ce2d3c",
+      "download_sha256": "3b3a0d825dbf6ba9c90741127c0e89c73822c11cdea461d6709a20e014ce2d3c",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "154.mp4",
+        "bytes": 30896672,
+        "sha256": "3b3a0d825dbf6ba9c90741127c0e89c73822c11cdea461d6709a20e014ce2d3c"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "155",
+      "relative_name": "155.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/155.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/155_away_team(white)_freethrow_failed.mp4",
+      "bytes": 10318281,
+      "sha256": "7db5f9c050a97ef81063be1a4002ee674004251786e1ab1647ac37734cb1b7b8",
+      "download_sha256": "7db5f9c050a97ef81063be1a4002ee674004251786e1ab1647ac37734cb1b7b8",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "155.mp4",
+        "bytes": 10318281,
+        "sha256": "7db5f9c050a97ef81063be1a4002ee674004251786e1ab1647ac37734cb1b7b8"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "156",
+      "relative_name": "156.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/156.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/156_away_team(white)_steal&fastbreak_failed.mp4",
+      "bytes": 40453673,
+      "sha256": "237af1d7bced08eefc8f89ba56b717d73631c8d8af1e11b1a905f782b4ca5a84",
+      "download_sha256": "237af1d7bced08eefc8f89ba56b717d73631c8d8af1e11b1a905f782b4ca5a84",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "156.mp4",
+        "bytes": 40453673,
+        "sha256": "237af1d7bced08eefc8f89ba56b717d73631c8d8af1e11b1a905f782b4ca5a84"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "157",
+      "relative_name": "157.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/157.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/157_home_team(black)_attack_successed_3pt.mp4",
+      "bytes": 16829450,
+      "sha256": "42298b41f19305b4fdc055dbd7549e9d173069b6c5d370fc396dc1cf448bf703",
+      "download_sha256": "42298b41f19305b4fdc055dbd7549e9d173069b6c5d370fc396dc1cf448bf703",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "157.mp4",
+        "bytes": 16829450,
+        "sha256": "42298b41f19305b4fdc055dbd7549e9d173069b6c5d370fc396dc1cf448bf703"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "158",
+      "relative_name": "158.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/158.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/158_away_team(white)_attack_successed_2pt.mp4",
+      "bytes": 22911862,
+      "sha256": "8fb632935d2d16cef56190e2350e1cb76518a1e46468fa586956152ae3298876",
+      "download_sha256": "8fb632935d2d16cef56190e2350e1cb76518a1e46468fa586956152ae3298876",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "158.mp4",
+        "bytes": 22911862,
+        "sha256": "8fb632935d2d16cef56190e2350e1cb76518a1e46468fa586956152ae3298876"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "159",
+      "relative_name": "159.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/159.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/159_home_team(black)_attack_failed.mp4",
+      "bytes": 53535675,
+      "sha256": "a6840edc8109cc4eb1458f26f2d7d3d299164bae794d64e1c3890273c4adf106",
+      "download_sha256": "a6840edc8109cc4eb1458f26f2d7d3d299164bae794d64e1c3890273c4adf106",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "159.mp4",
+        "bytes": 53535675,
+        "sha256": "a6840edc8109cc4eb1458f26f2d7d3d299164bae794d64e1c3890273c4adf106"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "160",
+      "relative_name": "160.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/160.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/160_away_team(white)_attack_outside.mp4",
+      "bytes": 34317751,
+      "sha256": "f61a4a44c419642d00741006489f817cd5232363cef477abb644d391e3531a50",
+      "download_sha256": "f61a4a44c419642d00741006489f817cd5232363cef477abb644d391e3531a50",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "160.mp4",
+        "bytes": 34317751,
+        "sha256": "f61a4a44c419642d00741006489f817cd5232363cef477abb644d391e3531a50"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "161",
+      "relative_name": "161.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/161.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/161_away_team(white)_attack_successed_2pt.mp4",
+      "bytes": 42847275,
+      "sha256": "20f2330bd8bb5f700aac7929ad46a92cf803f3ff06b16d02d16014abca831ac7",
+      "download_sha256": "20f2330bd8bb5f700aac7929ad46a92cf803f3ff06b16d02d16014abca831ac7",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "161.mp4",
+        "bytes": 42847275,
+        "sha256": "20f2330bd8bb5f700aac7929ad46a92cf803f3ff06b16d02d16014abca831ac7"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "162",
+      "relative_name": "162.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/162.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/162_home_team(black)_attack_successed_2pt.mp4",
+      "bytes": 41921715,
+      "sha256": "82d734896dc6c974a602efdcb3dcfe74117966f3f454f4252c1fb7df3080afb4",
+      "download_sha256": "82d734896dc6c974a602efdcb3dcfe74117966f3f454f4252c1fb7df3080afb4",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "162.mp4",
+        "bytes": 41921715,
+        "sha256": "82d734896dc6c974a602efdcb3dcfe74117966f3f454f4252c1fb7df3080afb4"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "163",
+      "relative_name": "163.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/163.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/163_away_team(white)_attack_successed_3pt.mp4",
+      "bytes": 25518296,
+      "sha256": "8925f811718f3d74bb7e21e8c654252678594389e3ad9a2dc4315af66a216133",
+      "download_sha256": "8925f811718f3d74bb7e21e8c654252678594389e3ad9a2dc4315af66a216133",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "163.mp4",
+        "bytes": 25518296,
+        "sha256": "8925f811718f3d74bb7e21e8c654252678594389e3ad9a2dc4315af66a216133"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "164",
+      "relative_name": "164.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/164.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/164_home_team(black)_attack_failed.mp4",
+      "bytes": 48042493,
+      "sha256": "4a065b96c19025547edd31ebf98bf4dd4e64e37bd0b015fc3c8dd4e90b881871",
+      "download_sha256": "4a065b96c19025547edd31ebf98bf4dd4e64e37bd0b015fc3c8dd4e90b881871",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "164.mp4",
+        "bytes": 48042493,
+        "sha256": "4a065b96c19025547edd31ebf98bf4dd4e64e37bd0b015fc3c8dd4e90b881871"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "165",
+      "relative_name": "165.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/165.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/165_away_team(white)_attack_failed.mp4",
+      "bytes": 44342790,
+      "sha256": "a4074fee38a224ca47cfce5270274782a77bc6ae245e070686bf974f57e2a364",
+      "download_sha256": "a4074fee38a224ca47cfce5270274782a77bc6ae245e070686bf974f57e2a364",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "165.mp4",
+        "bytes": 44342790,
+        "sha256": "a4074fee38a224ca47cfce5270274782a77bc6ae245e070686bf974f57e2a364"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "166",
+      "relative_name": "166.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/166.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/166_home_team(black)_attack_befouled.mp4",
+      "bytes": 25081563,
+      "sha256": "a119728c07e6d3350a91584aec61429ee9b62fbc97a1eda9a67f7eb10a92310c",
+      "download_sha256": "a119728c07e6d3350a91584aec61429ee9b62fbc97a1eda9a67f7eb10a92310c",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "166.mp4",
+        "bytes": 25081563,
+        "sha256": "a119728c07e6d3350a91584aec61429ee9b62fbc97a1eda9a67f7eb10a92310c"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "167",
+      "relative_name": "167.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/167.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/167_away_team(white)_steal&fastbreak_failed.mp4",
+      "bytes": 18487345,
+      "sha256": "e41e8e2900bc3f9c4f99d2b9ff9ed7a4f57fcdc3ef8835f7262f488b90c55d77",
+      "download_sha256": "e41e8e2900bc3f9c4f99d2b9ff9ed7a4f57fcdc3ef8835f7262f488b90c55d77",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "167.mp4",
+        "bytes": 18487345,
+        "sha256": "e41e8e2900bc3f9c4f99d2b9ff9ed7a4f57fcdc3ef8835f7262f488b90c55d77"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "168",
+      "relative_name": "168.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/168.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/168_home_team(black)_attack_successed_3pt.mp4",
+      "bytes": 32734649,
+      "sha256": "d4f34f7e440eae68c17d1c4b9524e4662c6517fe0ce0320b5098aca88fb006c8",
+      "download_sha256": "d4f34f7e440eae68c17d1c4b9524e4662c6517fe0ce0320b5098aca88fb006c8",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "168.mp4",
+        "bytes": 32734649,
+        "sha256": "d4f34f7e440eae68c17d1c4b9524e4662c6517fe0ce0320b5098aca88fb006c8"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "169",
+      "relative_name": "169.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/169.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/169_away_team(white)_attack_successed_3pt.mp4",
+      "bytes": 33672983,
+      "sha256": "93f263ff982137bc5e264975cd0c6eb635955ff540fc90f97f108c8eda9c8f6f",
+      "download_sha256": "93f263ff982137bc5e264975cd0c6eb635955ff540fc90f97f108c8eda9c8f6f",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "169.mp4",
+        "bytes": 33672983,
+        "sha256": "93f263ff982137bc5e264975cd0c6eb635955ff540fc90f97f108c8eda9c8f6f"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "170",
+      "relative_name": "170.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/170.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/170_home_team(black)_attack_failed.mp4",
+      "bytes": 38344748,
+      "sha256": "ad46a20e454ca802c2416a265b4777f52ec92860044eef15b812e14340e97251",
+      "download_sha256": "ad46a20e454ca802c2416a265b4777f52ec92860044eef15b812e14340e97251",
+      "local_copies_identical": true,
+      "remote": {
+        "name": "170.mp4",
+        "bytes": 38344748,
+        "sha256": "ad46a20e454ca802c2416a265b4777f52ec92860044eef15b812e14340e97251"
+      },
+      "action": "identical"
+    },
+    {
+      "clip": "171",
+      "relative_name": "171.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/171.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/171_away_team(white)_attack_failed.mp4",
+      "bytes": 32627404,
+      "sha256": "903fe4e9a988ceca84960f26e6fcb6f042999ff531a53a765f6eef9dcce6d623",
+      "download_sha256": "903fe4e9a988ceca84960f26e6fcb6f042999ff531a53a765f6eef9dcce6d623",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "172",
+      "relative_name": "172.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/172.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/172_home_team(black)_attack_outside.mp4",
+      "bytes": 15983781,
+      "sha256": "7a4315e27321d6258101fd7d5aac2fd48ec661a2b947db446166af6520f0a425",
+      "download_sha256": "7a4315e27321d6258101fd7d5aac2fd48ec661a2b947db446166af6520f0a425",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "173",
+      "relative_name": "173.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/173.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/173_home_team(black)_attack_befouled.mp4",
+      "bytes": 29256389,
+      "sha256": "f17df60ef1c08b4a105efdb75c4e59cd3f6e311debe8b76a4e4cded56edd0d7a",
+      "download_sha256": "f17df60ef1c08b4a105efdb75c4e59cd3f6e311debe8b76a4e4cded56edd0d7a",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "174",
+      "relative_name": "174.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/174.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/174_home_team(black)_freethrow_failed.mp4",
+      "bytes": 11579421,
+      "sha256": "d7bd5c27da32c089342a935a419a8bb7f6a77394d79cce850ff961367e671cb3",
+      "download_sha256": "d7bd5c27da32c089342a935a419a8bb7f6a77394d79cce850ff961367e671cb3",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "175",
+      "relative_name": "175.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/175.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/175_away_team(white)_attack_failed.mp4",
+      "bytes": 28309753,
+      "sha256": "a93274c26d8aeb4c2fc8cf7606f9e61396817cf46cb713bbd7f8ec433809b26e",
+      "download_sha256": "a93274c26d8aeb4c2fc8cf7606f9e61396817cf46cb713bbd7f8ec433809b26e",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "176",
+      "relative_name": "176.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/176.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/176_home_team(black)_attack_befouled.mp4",
+      "bytes": 11666392,
+      "sha256": "fba4e6ef5311caf5c16ce74c1cb2ce19308e5cfc9fb5a7e4ca0d8d8802b34169",
+      "download_sha256": "fba4e6ef5311caf5c16ce74c1cb2ce19308e5cfc9fb5a7e4ca0d8d8802b34169",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "177",
+      "relative_name": "177.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/177.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/177_home_team(black)_freethrow_successed.mp4",
+      "bytes": 8028234,
+      "sha256": "4d7ce779ab381ae4b00b12afc2d0ab08c3ffe083f107c5fc67adc77752d5d917",
+      "download_sha256": "4d7ce779ab381ae4b00b12afc2d0ab08c3ffe083f107c5fc67adc77752d5d917",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "178",
+      "relative_name": "178.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/178.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/178_home_team(black)_attack_outside.mp4",
+      "bytes": 44975306,
+      "sha256": "344d11c93fa6ddc81f42d27bcbeec41a353c3bc2b887d59f8d6363bfbb676c80",
+      "download_sha256": "344d11c93fa6ddc81f42d27bcbeec41a353c3bc2b887d59f8d6363bfbb676c80",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "179",
+      "relative_name": "179.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/179.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/179_away_team(white)_attack_failed.mp4",
+      "bytes": 14149169,
+      "sha256": "dd522b4962d34b9c5d439735ba183d4b68139ef59707187d84e1ea54df18d4be",
+      "download_sha256": "dd522b4962d34b9c5d439735ba183d4b68139ef59707187d84e1ea54df18d4be",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "180",
+      "relative_name": "180.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/180.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/180_home_team(black)_attack_successed_2pt.mp4",
+      "bytes": 25491006,
+      "sha256": "bbd978cc70f4340b187b3ba3d2c0aecc7c3ebc72a09737d38051d0fdcbe09e49",
+      "download_sha256": "bbd978cc70f4340b187b3ba3d2c0aecc7c3ebc72a09737d38051d0fdcbe09e49",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "181",
+      "relative_name": "181.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/181.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/181_away_team(white)_attack_failed.mp4",
+      "bytes": 32758602,
+      "sha256": "6f1e76aca4467e4b5778dc2897f7ea1e3d8e9815683ba9927ebee48997da02a0",
+      "download_sha256": "6f1e76aca4467e4b5778dc2897f7ea1e3d8e9815683ba9927ebee48997da02a0",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "182",
+      "relative_name": "182.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/182.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/182_away_team(white)_attack_successed_2pt.mp4",
+      "bytes": 31689515,
+      "sha256": "81247fa2f82560210eb2f73175bbb052ac2aa1ebcb7c764c57f688a70eeca569",
+      "download_sha256": "81247fa2f82560210eb2f73175bbb052ac2aa1ebcb7c764c57f688a70eeca569",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "183",
+      "relative_name": "183.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/183.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/183_home_team(black)_attack_failed.mp4",
+      "bytes": 63286693,
+      "sha256": "7bb5f5048c1b39ffe01ebc777012a64db37fd7eb267c315fa3ee908321290568",
+      "download_sha256": "7bb5f5048c1b39ffe01ebc777012a64db37fd7eb267c315fa3ee908321290568",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "184",
+      "relative_name": "184.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/184.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/184_away_team(white)_attack_befouled.mp4",
+      "bytes": 18727122,
+      "sha256": "9c4e836b5ac5fde05c8f17664dfd9952ef623364fa0ebbc955f1ea5666b6ebc0",
+      "download_sha256": "9c4e836b5ac5fde05c8f17664dfd9952ef623364fa0ebbc955f1ea5666b6ebc0",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "185",
+      "relative_name": "185.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/185.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/185_away_team(white)_attack_failed.mp4",
+      "bytes": 18698063,
+      "sha256": "c62713742c18fa80fcb6e4ab0fe81d39ae13da8125cdeec7fe97032fb2435407",
+      "download_sha256": "c62713742c18fa80fcb6e4ab0fe81d39ae13da8125cdeec7fe97032fb2435407",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "186",
+      "relative_name": "186.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/186.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/186_home_team(black)_attack_befouled.mp4",
+      "bytes": 16297809,
+      "sha256": "2d77271c156ec454ec8bf2eba913116cf4aa8135529805a24d15b9d694875095",
+      "download_sha256": "2d77271c156ec454ec8bf2eba913116cf4aa8135529805a24d15b9d694875095",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "187",
+      "relative_name": "187.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/187.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/187_away_team(white)_attack_successed_3pt.mp4",
+      "bytes": 30327003,
+      "sha256": "560ec4809f522750eabc4a5b597b737e40995a5e96c0764c1d61fe0d13a5a217",
+      "download_sha256": "560ec4809f522750eabc4a5b597b737e40995a5e96c0764c1d61fe0d13a5a217",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "188",
+      "relative_name": "188.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/188.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/188_home_team(black)_attack_successed_2pt.mp4",
+      "bytes": 21229254,
+      "sha256": "b3400443301fca3b00b2936bacbef4fa858ff6e7418a137f42a00f940a96830d",
+      "download_sha256": "b3400443301fca3b00b2936bacbef4fa858ff6e7418a137f42a00f940a96830d",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "189",
+      "relative_name": "189.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/189.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/189_away_team(white)_attack_successed_2pt.mp4",
+      "bytes": 13969695,
+      "sha256": "a06928fa0fb39897d0294f6cb19c36a3844b27c768e5a6bfbb64a259b7b609d4",
+      "download_sha256": "a06928fa0fb39897d0294f6cb19c36a3844b27c768e5a6bfbb64a259b7b609d4",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "190",
+      "relative_name": "190.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/190.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/190_home_team(black)_attack_failed.mp4",
+      "bytes": 27714752,
+      "sha256": "bfb2a86fa0f2a24e5e18e8978455a05cb96e5bc388910d50301922fdbc5d5809",
+      "download_sha256": "bfb2a86fa0f2a24e5e18e8978455a05cb96e5bc388910d50301922fdbc5d5809",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "191",
+      "relative_name": "191.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/191.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/191_away_team(white)_attack_foul.mp4",
+      "bytes": 31289011,
+      "sha256": "05772bb0426c27c8c85951dd5453c0f19267d363d1c81eb6d3069e6f5aff3539",
+      "download_sha256": "05772bb0426c27c8c85951dd5453c0f19267d363d1c81eb6d3069e6f5aff3539",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "192",
+      "relative_name": "192.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/192.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/192_home_team(black)_freethrow_successed.mp4",
+      "bytes": 7032976,
+      "sha256": "1a56029fb2b2d9205f41619915d36989f811ff65a727c9c77968d94754ba7c20",
+      "download_sha256": "1a56029fb2b2d9205f41619915d36989f811ff65a727c9c77968d94754ba7c20",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "193",
+      "relative_name": "193.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/193.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/193_home_team(black)_attack_successed_2pt.mp4",
+      "bytes": 25461575,
+      "sha256": "f7bf1e14f552786e4c84ea5249c9f93f6a68e12f4721555baf1d7667ae7b6bbf",
+      "download_sha256": "f7bf1e14f552786e4c84ea5249c9f93f6a68e12f4721555baf1d7667ae7b6bbf",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "194",
+      "relative_name": "194.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/194.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/194_away_team(white)_attack_successed_3pt.mp4",
+      "bytes": 25074909,
+      "sha256": "2d1c5df59273c446d69b62757ee69d89794fc1e0887f2c01cd7d37870b8c72c1",
+      "download_sha256": "2d1c5df59273c446d69b62757ee69d89794fc1e0887f2c01cd7d37870b8c72c1",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "195",
+      "relative_name": "195.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/195.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/195_home_team(black)_attack_failed.mp4",
+      "bytes": 36068465,
+      "sha256": "d4fd77853f84fa2604ba39b48304ae4733f997fe2b49232efc6a52cd0271978d",
+      "download_sha256": "d4fd77853f84fa2604ba39b48304ae4733f997fe2b49232efc6a52cd0271978d",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "196",
+      "relative_name": "196.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/196.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/196_away_team(white)_attack_befouled.mp4",
+      "bytes": 11971005,
+      "sha256": "026073bdea713768a2d9438ef1e5a89ead7d5bd4d9d219e30eb44c68a5a664c7",
+      "download_sha256": "026073bdea713768a2d9438ef1e5a89ead7d5bd4d9d219e30eb44c68a5a664c7",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "197",
+      "relative_name": "197.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/197.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/197_away_team(white)_freethrow_successed.mp4",
+      "bytes": 7289604,
+      "sha256": "fda8f02d06c1d1abb4020aff703e1d2c292aa9b4f4d48ce4724f01594191bd42",
+      "download_sha256": "fda8f02d06c1d1abb4020aff703e1d2c292aa9b4f4d48ce4724f01594191bd42",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "198",
+      "relative_name": "198.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/198.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/198_home_team(black)_attack_outside.mp4",
+      "bytes": 34653266,
+      "sha256": "191a7d476cfab26a732d818daa7d10cf8356122bfcb689e7f829768cca5a3d27",
+      "download_sha256": "191a7d476cfab26a732d818daa7d10cf8356122bfcb689e7f829768cca5a3d27",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "199",
+      "relative_name": "199.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/199.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/199_away_team(white)_attack_befouled.mp4",
+      "bytes": 34662449,
+      "sha256": "6ffc469919fc33dfefae97cf5854ddfcc2fbf49e76e8f6e4b2615a5ed24eb20b",
+      "download_sha256": "6ffc469919fc33dfefae97cf5854ddfcc2fbf49e76e8f6e4b2615a5ed24eb20b",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "200",
+      "relative_name": "200.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/200.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/200_away_team(white)_freethrow_successed.mp4",
+      "bytes": 10151045,
+      "sha256": "a1ce20c9f00ca2fb43d11cd95a6360d782cdba4a973af66b21e483645631fd14",
+      "download_sha256": "a1ce20c9f00ca2fb43d11cd95a6360d782cdba4a973af66b21e483645631fd14",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "201",
+      "relative_name": "201.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/201.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/201_home_team(black)_attack_successed_3pt.mp4",
+      "bytes": 56354949,
+      "sha256": "b88935008ea6c9f5eb5ff557f6e894587596f4cac87c5a73e38462c371ca5945",
+      "download_sha256": "b88935008ea6c9f5eb5ff557f6e894587596f4cac87c5a73e38462c371ca5945",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "202",
+      "relative_name": "202.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/202.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/202_away_team(white)_attack_successed_2pt.mp4",
+      "bytes": 43054953,
+      "sha256": "e83d2d98220357e4413a71e29ef5e6ecf1b9eb413d02f18d17089974325a72df",
+      "download_sha256": "e83d2d98220357e4413a71e29ef5e6ecf1b9eb413d02f18d17089974325a72df",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "203",
+      "relative_name": "203.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/203.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/203_home_team(black)_attack_failed.mp4",
+      "bytes": 34065925,
+      "sha256": "c2210671dcd129c5ed944036c7e8bb9b1fe6610c2da05baa281303d90090c703",
+      "download_sha256": "c2210671dcd129c5ed944036c7e8bb9b1fe6610c2da05baa281303d90090c703",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "204",
+      "relative_name": "204.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/204.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/204_away_team(white)_attack_failed.mp4",
+      "bytes": 18676305,
+      "sha256": "23dc88f9dec3414a48ab276a8d06d51e2ace1b17533d78ad215ca21c2661df72",
+      "download_sha256": "23dc88f9dec3414a48ab276a8d06d51e2ace1b17533d78ad215ca21c2661df72",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "205",
+      "relative_name": "205.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/205.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/205_home_team(black)_attack_successed_2pt.mp4",
+      "bytes": 42589070,
+      "sha256": "0dbe52f84c221912cdda176977d3308aa3095b074a5d01b968b3be17aa2ef4db",
+      "download_sha256": "0dbe52f84c221912cdda176977d3308aa3095b074a5d01b968b3be17aa2ef4db",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "206",
+      "relative_name": "206.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/206.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/206_away_team(white)_attack_befouled.mp4",
+      "bytes": 41214020,
+      "sha256": "e1898753f7b3f1be7da50da12aa4733c99b96a042d73f7887034de02676cc98a",
+      "download_sha256": "e1898753f7b3f1be7da50da12aa4733c99b96a042d73f7887034de02676cc98a",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "207",
+      "relative_name": "207.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/207.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/207_home_team(black)_attack_failed.mp4",
+      "bytes": 36803081,
+      "sha256": "f0e23fcb9403383ee014f9a451abe960fee0ebedace4e5989e475750b3ed332c",
+      "download_sha256": "f0e23fcb9403383ee014f9a451abe960fee0ebedace4e5989e475750b3ed332c",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "208",
+      "relative_name": "208.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/208.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/208_away_team(white)_attack_successed_2pt.mp4",
+      "bytes": 40490216,
+      "sha256": "0a0f859a34783516f734768bf7dc4e765b31ad0abad9ef0570b477cfb1aba6f2",
+      "download_sha256": "0a0f859a34783516f734768bf7dc4e765b31ad0abad9ef0570b477cfb1aba6f2",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "209",
+      "relative_name": "209.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/209.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/209_away_team(white)_attack_successed_3pt.mp4",
+      "bytes": 38168375,
+      "sha256": "776089be00345aa48bc7e910f936a926bf1720c7358e429b34da0b5bed7f49a1",
+      "download_sha256": "776089be00345aa48bc7e910f936a926bf1720c7358e429b34da0b5bed7f49a1",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "210",
+      "relative_name": "210.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/210.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/210_home_team(black)_attack_failed.mp4",
+      "bytes": 50222337,
+      "sha256": "3d9f0896c17abc954da2ba1af3b18fd642c1bfa48bfb4d771eb78e8a882b3173",
+      "download_sha256": "3d9f0896c17abc954da2ba1af3b18fd642c1bfa48bfb4d771eb78e8a882b3173",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "211",
+      "relative_name": "211.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/211.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/211_away_team(white)_attack_failed.mp4",
+      "bytes": 68119276,
+      "sha256": "d732ac6ad290a357483c0c05c7134db505a2aba716150a7939acac0a373de878",
+      "download_sha256": "d732ac6ad290a357483c0c05c7134db505a2aba716150a7939acac0a373de878",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "212",
+      "relative_name": "212.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/212.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/212_home_team(black)_attack_befouled.mp4",
+      "bytes": 9466014,
+      "sha256": "9c3d8463a078ce95f360e8b9a9ff56fadea26c5ae7f7f62cf7864c9d73c86194",
+      "download_sha256": "9c3d8463a078ce95f360e8b9a9ff56fadea26c5ae7f7f62cf7864c9d73c86194",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "213",
+      "relative_name": "213.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/213.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/213_home_team(black)_freethrow_successed.mp4",
+      "bytes": 7372339,
+      "sha256": "924f422d8dc4cfa3e2b6ee48aca2da22a6efcaf9a57192ac97bb59dd2842bf11",
+      "download_sha256": "924f422d8dc4cfa3e2b6ee48aca2da22a6efcaf9a57192ac97bb59dd2842bf11",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "214",
+      "relative_name": "214.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/214.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/214_home_team(black)_freethrow_successed.mp4",
+      "bytes": 7626877,
+      "sha256": "2ee3073dbbdffbc9c176ef59d0cc0b4ab2af8203efd78d443f450093196a20ff",
+      "download_sha256": "2ee3073dbbdffbc9c176ef59d0cc0b4ab2af8203efd78d443f450093196a20ff",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "215",
+      "relative_name": "215.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/215.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/215_away_team(white)_attack_befouled.mp4",
+      "bytes": 11689937,
+      "sha256": "aab7c109b9fa05ec270a6999310b5d4edc4991cf711a96ca10ee4dff139480f4",
+      "download_sha256": "aab7c109b9fa05ec270a6999310b5d4edc4991cf711a96ca10ee4dff139480f4",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "216",
+      "relative_name": "216.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/216.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/216_away_team(white)_freethrow_successed.mp4",
+      "bytes": 7347038,
+      "sha256": "383994b7acb1ce3714768e909708428fd7ac5b90b130094385511f6e83329a86",
+      "download_sha256": "383994b7acb1ce3714768e909708428fd7ac5b90b130094385511f6e83329a86",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "217",
+      "relative_name": "217.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/217.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/217_away_team(white)_freethrow_successed.mp4",
+      "bytes": 7359012,
+      "sha256": "a2b07c4f5b8ff9c7e6bf2ca9bba09b1d16097e49bca2dc3c16f555498f2b455d",
+      "download_sha256": "a2b07c4f5b8ff9c7e6bf2ca9bba09b1d16097e49bca2dc3c16f555498f2b455d",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "218",
+      "relative_name": "218.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/218.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/218_home_team(black)_attack_successed_2pt.mp4",
+      "bytes": 12518974,
+      "sha256": "2a0f0b401600d5b7a008f7aba97bd718d3b162c88b82a12c539212888b5054fa",
+      "download_sha256": "2a0f0b401600d5b7a008f7aba97bd718d3b162c88b82a12c539212888b5054fa",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "219",
+      "relative_name": "219.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/219.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/219_away_team(white)_freethrow_successed.mp4",
+      "bytes": 9908091,
+      "sha256": "e8521550ff9b2ff1736cdd2903dbb9870ab563c672ecd86d74513650b8ab04b3",
+      "download_sha256": "e8521550ff9b2ff1736cdd2903dbb9870ab563c672ecd86d74513650b8ab04b3",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "220",
+      "relative_name": "220.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/220.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/220_home_team(black)_attack_befouled.mp4",
+      "bytes": 20839953,
+      "sha256": "4be3e75141d10553afd2e4e7cca50a286400816ca327d58f2156e64ccf6e9acc",
+      "download_sha256": "4be3e75141d10553afd2e4e7cca50a286400816ca327d58f2156e64ccf6e9acc",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "221",
+      "relative_name": "221.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/221.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/221_home_team(black)_freethrow_failed.mp4",
+      "bytes": 16694381,
+      "sha256": "f05a3a4bed3cb3d60cc3ea78866c4cb80d740204cb8041fd47d28aaf825ca6b2",
+      "download_sha256": "f05a3a4bed3cb3d60cc3ea78866c4cb80d740204cb8041fd47d28aaf825ca6b2",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "222",
+      "relative_name": "222.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/222.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/222_home_team(black)_freethrow_failed.mp4",
+      "bytes": 17211703,
+      "sha256": "0d0b626c363877dcfa6a32e38c8762fdd302da804563b544a20fc898b2e27038",
+      "download_sha256": "0d0b626c363877dcfa6a32e38c8762fdd302da804563b544a20fc898b2e27038",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "223",
+      "relative_name": "223.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/223.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/223_away_team(white)_attack_successed_3pt.mp4",
+      "bytes": 18527570,
+      "sha256": "b6875be88eccbfca59898943c15cf8c66f3e1a83ad2acfbb925423bd42dabc8a",
+      "download_sha256": "b6875be88eccbfca59898943c15cf8c66f3e1a83ad2acfbb925423bd42dabc8a",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    },
+    {
+      "clip": "224",
+      "relative_name": "224.mp4",
+      "compression_input": "/Users/ahs/Documents/basketball video/player-library/var/pl-nba-okc-den/run-20261126T091312Z/compression-input/224.mp4",
+      "download": "/Users/ahs/Downloads/20250506_OKC_DEN/224_home_team(black)_attack_failed.mp4",
+      "bytes": 13929378,
+      "sha256": "0e00fecd6a28ccfdd9101d0727660966adf37ebedd5ef83794b2bc83319e2c7f",
+      "download_sha256": "0e00fecd6a28ccfdd9101d0727660966adf37ebedd5ef83794b2bc83319e2c7f",
+      "local_copies_identical": true,
+      "remote": null,
+      "action": "missing"
+    }
+  ]
+}

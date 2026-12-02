@@ -2,6 +2,7 @@
 
 import json
 import math
+from collections import Counter
 from dataclasses import asdict, replace
 
 import numpy as np
@@ -21,6 +22,7 @@ from app.identity.matching import (
     PlayerProfile,
     PlayerPrototype,
 )
+from scripts import measure_jersey_veto_cost as measurement
 
 
 def fixture(*, number=10, same_frame=False):
@@ -147,3 +149,70 @@ def test_soft_switch_leaves_unconfirmed_stray_vote_veto_untouched():
     assert distance == math.inf
     assert reason == "jersey_conflict"
     assert "soft_veto" not in evidence
+
+
+@pytest.mark.parametrize("penalty", [0.30, 0.45, 0.60])
+def test_penalty_arm_never_leaks_into_default_path(monkeypatch, penalty):
+    query, player, segments = fixture()
+
+    def serialized(matcher):
+        plan = matcher.plan([query], [player], segments=segments, batch_id="veto", from_revision=2)
+        return json.dumps(asdict(plan), sort_keys=True, default=lambda v: v.tolist()).encode()
+
+    existing_default = IncrementalMatcher()
+    expected = serialized(existing_default)
+    events, calls = {}, Counter()
+    arm_class = measurement.recording_matcher(
+        soft_jersey_veto=True, penalty=penalty, events=events, calls=calls
+    )
+    with monkeypatch.context() as scoped:
+        # Exercise the same module-local replacement used by real replay arms.
+        scoped.setattr(measurement.replay, "IncrementalMatcher", arm_class)
+        distance, reason, evidence = score(
+            measurement.replay.IncrementalMatcher(), query, player, segments
+        )
+        assert (distance, reason) == (penalty, "jersey_conflict")
+        assert evidence["penalty"] == penalty
+        assert calls["finite_jersey_conflict"] == 1
+        assert len(events) == 1
+        assert serialized(existing_default) == expected
+        assert serialized(IncrementalMatcher()) == expected
+        assert not IncrementalMatcher().soft_jersey_veto
+    assert measurement.replay.IncrementalMatcher is IncrementalMatcher
+    assert serialized(IncrementalMatcher()) == expected
+    assert score(IncrementalMatcher(soft_jersey_veto=True), query, player, segments)[0] == 6.0
+    hard_class = measurement.recording_matcher(
+        soft_jersey_veto=False, penalty=penalty, events={}, calls=Counter()
+    )
+    assert serialized(hard_class()) == expected
+
+
+@pytest.mark.parametrize("constraint", ["physical", "role", "team", "stray_vote"])
+def test_penalty_override_preserves_untargeted_hard_vetoes(constraint):
+    query, player, segments = fixture(same_frame=constraint == "physical")
+    kwargs = {}
+    if constraint == "role":
+        kwargs["roles"] = {segments[0].segment_id: "player", query.segment_id: "referee"}
+    if constraint == "team":
+        kwargs["teams"] = {segments[0].segment_id: "TEAM_A", query.segment_id: "TEAM_B"}
+    if constraint == "stray_vote":
+        query = replace(query, jersey=JerseyNumberPrediction(None, 0.95, True, {10: 3.0}))
+    arm_class = measurement.recording_matcher(
+        soft_jersey_veto=True, penalty=0.30, events={}, calls=Counter()
+    )
+    assert score(arm_class(**kwargs), query, player, segments) == score(
+        IncrementalMatcher(**kwargs), query, player, segments
+    )
+
+
+def test_cli_accepts_multiple_and_repeated_penalty_arguments():
+    args = measurement.build_parser().parse_args(
+        ["run", "--out", "unused", "--penalty", "0.30", "0.45", "--penalty", "0.60"]
+    )
+    assert args.penalty == [0.30, 0.45, 0.60]
+
+
+@pytest.mark.parametrize("penalty", ["nan", "inf", "-0.1"])
+def test_cli_rejects_invalid_penalties(penalty):
+    with pytest.raises(SystemExit):
+        measurement.build_parser().parse_args(["run", "--out", "unused", "--penalty", penalty])

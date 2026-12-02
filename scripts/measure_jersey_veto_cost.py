@@ -1,15 +1,17 @@
-"""Replay hard/soft jersey vetoes, freeze all four outputs, then score in isolation.
+"""Replay a hard control and multiple jersey penalties, then score in isolation.
 
 Example (creates a new directory; never modifies either source gallery)::
 
     uv run python scripts/measure_jersey_veto_cost.py run \
+        --penalty 0.30 0.45 0.60 \
         --out var/jersey-veto-cost/run-<timestamp>/comparison
 
 The replay phase delegates to replay_frozen_gallery.main with a scoped matcher
-subclass that only supplies the opt-in flag and records score evidence. No labels
-are opened until a separate score process verifies every frozen output. A finite
-6.0 is still outside the matcher's legal [0, 2] admission thresholds: candidate
-releases and actual newly assigned segments are deliberately reported separately.
+subclass that replaces only the two opt-in terminal jersey scores. The penalty is
+the returned distance, not an addition to an appearance distance. Production
+matching and its default False flag are untouched. No labels are opened until a
+separate score process verifies every frozen output. Triggered segments, finite
+candidates and changed final assignments are deliberately reported separately.
 """
 
 from __future__ import annotations
@@ -32,7 +34,19 @@ if str(ROOT) not in sys.path:
 from app.identity.matching import IncrementalMatcher  # noqa: E402
 from scripts import replay_frozen_gallery as replay  # noqa: E402
 
-ARMS = ("baseline-hard", "baseline-soft", "l2g2-hard", "l2g2-soft")
+DEFAULT_PENALTIES = (0.30, 0.45, 0.60)
+GALLERIES = ("baseline", "l2g2")
+
+
+def penalty_value(value: str) -> float:
+    result = float(value)
+    if not math.isfinite(result) or result < 0:
+        raise argparse.ArgumentTypeError("penalty must be finite and nonnegative")
+    return result
+
+
+def arm_name(gallery: str, penalty: float | None) -> str:
+    return f"{gallery}-hard" if penalty is None else f"{gallery}-penalty-{penalty!s}"
 
 
 def read_json(path: Path) -> Any:
@@ -43,25 +57,25 @@ def read_rows(path: Path) -> list[dict[str, Any]]:
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
 
-def replay_arm(args: argparse.Namespace) -> int:
-    """Label-free inference, with score-level soft_veto evidence saved verbatim."""
-    events: dict[tuple, dict[str, Any]] = {}
-    calls: Counter[str] = Counter()
+def recording_matcher(*, soft_jersey_veto: bool, penalty: float, events: dict, calls: Counter):
+    """Return a per-arm subclass; never change the production class or globals."""
 
     class RecordingMatcher(IncrementalMatcher):
         def __init__(self, **kwargs):
-            super().__init__(**kwargs, soft_jersey_veto=args.soft_jersey_veto)
+            super().__init__(**kwargs, soft_jersey_veto=soft_jersey_veto)
 
         def _player_score_details(self, query, player, engine, *positional, **kwargs):
             distance, reason, evidence = super()._player_score_details(
                 query, player, engine, *positional, **kwargs
             )
+            if evidence.get("soft_veto"):
+                distance = penalty
+                evidence = {**evidence, "penalty": penalty}
             calls["total"] += 1
             if reason == "jersey_conflict":
                 calls[
                     "finite_jersey_conflict" if math.isfinite(distance) else "hard_jersey_conflict"
                 ] += 1
-            if evidence.get("soft_veto"):
                 history = {p.feature.segment_id for p in player.prototypes}
                 history.update(engine.player_to_segments.get(player.player_id, ()))
                 history.discard(query.segment_id)
@@ -70,7 +84,7 @@ def replay_arm(args: argparse.Namespace) -> int:
                     "segment_id": query.segment_id,
                     "player_id": player.player_id,
                     "profile_segment_ids": sorted(history),
-                    "distance": distance,
+                    "distance": distance if math.isfinite(distance) else None,
                     "blocked_by": reason,
                     "evidence": {
                         k: None if isinstance(v, float) and not math.isfinite(v) else v
@@ -79,6 +93,19 @@ def replay_arm(args: argparse.Namespace) -> int:
                 }
             return distance, reason, evidence
 
+    return RecordingMatcher
+
+
+def replay_arm(args: argparse.Namespace) -> int:
+    """Label-free inference with all jersey veto triggers, including hard ones."""
+    events: dict[tuple, dict[str, Any]] = {}
+    calls: Counter[str] = Counter()
+    matcher_class = recording_matcher(
+        soft_jersey_veto=args.soft_jersey_veto,
+        penalty=args.penalty,
+        events=events,
+        calls=calls,
+    )
     argv = [
         str(Path(replay.__file__)),
         "--gallery",
@@ -90,7 +117,7 @@ def replay_arm(args: argparse.Namespace) -> int:
         "--require-team-for-jersey-discount",
     ]
     with (
-        patch.object(replay, "IncrementalMatcher", RecordingMatcher),
+        patch.object(replay, "IncrementalMatcher", matcher_class),
         patch.object(sys, "argv", argv),
     ):
         result = replay.main()
@@ -115,7 +142,8 @@ def replay_arm(args: argparse.Namespace) -> int:
         args.out / "veto-experiment.json",
         {
             "soft_jersey_veto": args.soft_jersey_veto,
-            "finite_penalty": 6.0,
+            "finite_penalty": args.penalty if args.soft_jersey_veto else None,
+            "penalty_semantics": "replacement terminal distance; no appearance addition",
             "require_team_for_jersey_discount": True,
             "score_calls": dict(calls),
             "score_evidence_location": "soft-veto-scores.jsonl",
@@ -136,6 +164,9 @@ def replay_arm(args: argparse.Namespace) -> int:
         args.out / "artifact-hashes.json", {name: replay.sha256(args.out / name) for name in names}
     )
     config = read_json(args.out / "config.json")
+    thresholds = config["frozen_config"]
+    if (thresholds["distance_threshold"], thresholds["high_confidence_distance"]) != (0.25, 0.18):
+        raise ValueError("Expected frozen admission thresholds 0.25 / 0.18")
     source_db = args.gallery / "player-library.sqlite3"
     if replay.sha256(source_db) != config["evidence"]["gallery_db_sha256"]:
         raise ValueError("Source gallery changed during replay")
@@ -184,9 +215,25 @@ def gt_comparison(sid: str, peers: set[str], identities: dict[str, str]) -> dict
 
 
 def score_arms(args: argparse.Namespace) -> int:
-    # Verify *all four* predictions before the first label file is opened.
-    for arm in ARMS:
-        verify_frozen(args.out / arm)
+    # The manifest fixes the entire matrix before the first replay or label read.
+    if replay.sha256(args.out / "matrix.json") != (args.out / "matrix.sha256").read_text().strip():
+        raise ValueError("Matrix manifest changed")
+    matrix = read_json(args.out / "matrix.json")
+    penalties = matrix["penalties"]
+    for spec in matrix["arms"]:
+        directory = args.out / spec["name"]
+        verify_frozen(directory)
+        experiment = read_json(directory / "veto-experiment.json")
+        if experiment["finite_penalty"] != spec["penalty"]:
+            raise ValueError(f"Arm penalty mismatch: {directory}")
+        config = read_json(directory / "config.json")
+        if config["evidence"]["gallery_db_sha256"] != matrix["source_sha256"][spec["gallery"]]:
+            raise ValueError(f"Frozen source mismatch: {directory}")
+        if any(
+            config["frozen_config"][key] != matrix["thresholds"][key]
+            for key in matrix["thresholds"]
+        ):
+            raise ValueError(f"Frozen threshold mismatch: {directory}")
     from app.evaluation.dataset_purity import load_track_labels, score_dataset_purity
 
     labels, hygiene = load_track_labels(extra_labels=[args.labels])
@@ -194,12 +241,12 @@ def score_arms(args: argparse.Namespace) -> int:
         raise ValueError("No usable track labels; refusing a zero-denominator GT report")
     table = []
     details: dict[str, Any] = {}
-    for gallery in ("baseline", "l2g2"):
+    for gallery in GALLERIES:
         hard_rows = read_rows(args.out / f"{gallery}-hard" / "predictions.jsonl")
         hard_by_sid = {r["segment_id"]: r for r in hard_rows}
         hard_members = profile_members(hard_rows)
-        for switch in ("hard", "soft"):
-            arm = f"{gallery}-{switch}"
+        for penalty in (None, *penalties):
+            arm = arm_name(gallery, penalty)
             directory = args.out / arm
             rows = read_rows(directory / "predictions.jsonl")
             if {r["segment_id"] for r in rows} != hard_by_sid.keys():
@@ -222,14 +269,18 @@ def score_arms(args: argparse.Namespace) -> int:
                 if pid and (not previous or members[pid] - {sid} != hard_members[previous] - {sid}):
                     changed.append(gt_comparison(sid, members[pid], identities))
             events = read_rows(directory / "soft-veto-scores.jsonl")
-            finite_sids = {e["segment_id"] for e in events}
+            finite_events = [
+                e for e in events if e["distance"] is not None and e["evidence"].get("soft_veto")
+            ]
+            triggered_sids = {e["segment_id"] for e in events}
+            finite_sids = {e["segment_id"] for e in finite_events}
             released = [item for item in changed if item["segment_id"] in finite_sids]
             candidate_gt = [
                 {
                     **gt_comparison(e["segment_id"], set(e["profile_segment_ids"]), identities),
                     "player_id": e["player_id"],
                 }
-                for e in events
+                for e in finite_events
             ]
             segment_stats = purity["labeled_segment_level"]
             conflict_counts = {
@@ -239,7 +290,9 @@ def score_arms(args: argparse.Namespace) -> int:
             table.append(
                 {
                     "gallery": gallery,
-                    "soft_jersey_veto": switch == "soft",
+                    "arm": arm,
+                    "penalty": penalty,
+                    "soft_jersey_veto": penalty is not None,
                     "segments": len(rows),
                     "assigned_segments": purity["corpus"]["assigned_segments"],
                     "profiles": purity["corpus"]["active_profiles"],
@@ -253,7 +306,13 @@ def score_arms(args: argparse.Namespace) -> int:
                     "labeled_assigned": segment_stats["labeled_assigned"],
                     "purity": segment_stats["purity"],
                     "finite_veto_candidate_segments": len(finite_sids),
+                    "jersey_veto_triggered_segments": len(triggered_sids),
+                    "unique_veto_comparisons": len(events),
+                    "veto_score_calls": read_json(directory / "veto-experiment.json")[
+                        "score_calls"
+                    ],
                     "newly_assigned_segments": len(newly_assigned),
+                    "changed_assigned_segments": len(changed),
                     "soft_veto_released_segments": len(released),
                     "soft_veto_released_gt_evaluable": sum(
                         i["gt_conflict"] is not None for i in released
@@ -265,6 +324,8 @@ def score_arms(args: argparse.Namespace) -> int:
             )
             details[arm] = {
                 "purity": purity,
+                "jersey_veto_triggered_segment_ids": sorted(triggered_sids),
+                "finite_veto_candidate_segment_ids": sorted(finite_sids),
                 "newly_assigned_segment_ids": newly_assigned,
                 "changed_assigned_segments": changed,
                 "soft_veto_released": released,
@@ -277,32 +338,61 @@ def score_arms(args: argparse.Namespace) -> int:
                     i["gt_conflict"] is True for i in candidate_gt
                 ),
             }
+    controls = {row["gallery"]: row for row in table if row["penalty"] is None}
+    soft_table = [row for row in table if row["penalty"] is not None]
+    for row in table:
+        control = controls[row["gallery"]]
+        for metric in (
+            "assigned_segments",
+            "profiles",
+            "fragmented_gt_ids",
+            "extra_profiles",
+            "mixed_pairs",
+        ):
+            row[f"{metric}_delta_vs_hard"] = row[metric] - control[metric]
+    no_releases = all(row["soft_veto_released_segments"] == 0 for row in soft_table)
+    conclusion = (
+        "硬否决当前代价≈0,1-b 继续压后"
+        if no_releases
+        else "存在放行；结合逐段 GT 冲突、碎档和归属变化判断硬否决净收益。"
+    )
     report = {
-        "schema": "jersey-veto-cost-v1",
+        "schema": "jersey-veto-cost-v2",
+        "penalties": penalties,
+        "thresholds": matrix["thresholds"],
         "labels_read": True,
         "labels_sha256": replay.sha256(args.labels),
         "label_hygiene": hygiene,
-        "table": table,
+        "hard_controls": list(controls.values()),
+        "table": soft_table,
         "details": details,
         "gt_scope": "Unflagged, single-identity track labels; no segment/frame purity claim.",
         "release_definition": "Changed assigned membership vs hard arm, with a recorded finite veto candidate.",
-        "conclusion": "6.0 exceeds every legal distance threshold: this experiment cannot determine whether hard vetoes are a net gain or loss.",
+        "trigger_definition": "Distinct query segments with any jersey_conflict score; finite candidates cover only the two opt-in veto returns.",
+        "fragmentation_definition": "extra_profiles = sum(max(0, profiles_per_labeled_identity - 1)); deltas compare each source to its own hard control.",
+        "gt_conflict_definition": "Released segment GT differs from the unique majority GT of its final profile peers, excluding itself; unlabeled/tied cases abstain.",
+        "zero_release_caveat": "Requested penalties all exceed 0.25 / 0.18. Zero release measures the requested arms' current operational cost, not whether removing or weakening vetoes below admission thresholds is beneficial.",
+        "conclusion": conclusion,
     }
     with (args.out / "report.json").open("x") as stream:
         stream.write(json.dumps(report, indent=2, sort_keys=True) + "\n")
     lines = [
-        "| gallery | soft | assigned/segments | profiles | fragmented GT | extra profiles | hard conflicts | finite candidate segments | new assignments | released GT conflicts/evaluable/released |",
-        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| gallery | penalty | triggered / finite segments | released | released GT conflicts / evaluable | extra profiles (Δhard) | hard conflicts | assigned / segments | profiles (Δhard) |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
-    for row in table:
+    for row in soft_table:
         lines.append(
-            f"| {row['gallery']} | {row['soft_jersey_veto']} | {row['assigned_segments']}/{row['segments']} "
-            f"| {row['profiles']} | {row['fragmented_gt_ids']} | {row['extra_profiles']} "
-            f"| {row['hard_conflicts']} | {row['finite_veto_candidate_segments']} "
-            f"| {row['newly_assigned_segments']} | {row['soft_veto_released_gt_conflicts']}/"
-            f"{row['soft_veto_released_gt_evaluable']}/{row['soft_veto_released_segments']} |"
+            f"| {row['gallery']} | {row['penalty']:.2f} "
+            f"| {row['jersey_veto_triggered_segments']} / {row['finite_veto_candidate_segments']} "
+            f"| {row['soft_veto_released_segments']} | {row['soft_veto_released_gt_conflicts']} / "
+            f"{row['soft_veto_released_gt_evaluable']} "
+            f"| {row['extra_profiles']} ({row['extra_profiles_delta_vs_hard']:+d}) "
+            f"| {row['hard_conflicts']} | {row['assigned_segments']} / {row['segments']} "
+            f"| {row['profiles']} ({row['profiles_delta_vs_hard']:+d}) |"
         )
-    lines.extend(["", report["conclusion"], "", report["gt_scope"], ""])
+    lines.extend(
+        ["", report["conclusion"], "", report["gt_scope"], "", report["zero_release_caveat"], ""]
+    )
     with (args.out / "report.md").open("x") as stream:
         stream.write("\n".join(lines))
     replay.write_json(
@@ -315,10 +405,27 @@ def score_arms(args: argparse.Namespace) -> int:
 
 def run_matrix(args: argparse.Namespace) -> int:
     args.out.mkdir(parents=True, exist_ok=False)
+    penalties = list(dict.fromkeys(args.penalty or DEFAULT_PENALTIES))
+    sources = {"baseline": args.baseline.resolve(), "l2g2": args.l2g2.resolve()}
+    matrix = {
+        "penalties": penalties,
+        "thresholds": {"distance_threshold": 0.25, "high_confidence_distance": 0.18},
+        "source_sha256": {
+            name: replay.sha256(source / "player-library.sqlite3")
+            for name, source in sources.items()
+        },
+        "arms": [
+            {"name": arm_name(gallery, penalty), "gallery": gallery, "penalty": penalty}
+            for gallery in GALLERIES
+            for penalty in (None, *penalties)
+        ],
+    }
+    replay.write_json(args.out / "matrix.json", matrix)
+    (args.out / "matrix.sha256").write_text(replay.sha256(args.out / "matrix.json") + "\n")
     script = str(Path(__file__).resolve())
-    for gallery, source in (("baseline", args.baseline), ("l2g2", args.l2g2)):
-        for switch in ("hard", "soft"):
-            arm = f"{gallery}-{switch}"
+    for gallery, source in sources.items():
+        for penalty in (None, *penalties):
+            arm = arm_name(gallery, penalty)
             command = [
                 sys.executable,
                 script,
@@ -330,8 +437,8 @@ def run_matrix(args: argparse.Namespace) -> int:
                 "--match-id",
                 args.match_id,
             ]
-            if switch == "soft":
-                command.append("--soft-jersey-veto")
+            if penalty is not None:
+                command.extend(["--soft-jersey-veto", "--penalty", str(penalty)])
             with (args.out / f"{arm}.log").open("x") as stream:
                 subprocess.run(
                     command, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT, check=True
@@ -350,14 +457,17 @@ def run_matrix(args: argparse.Namespace) -> int:
         cwd=ROOT,
         check=True,
     )
+    for gallery, source in sources.items():
+        if replay.sha256(source / "player-library.sqlite3") != matrix["source_sha256"][gallery]:
+            raise ValueError(f"Source gallery changed: {source}")
     return 0
 
 
-def main() -> int:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     run = sub.add_parser(
-        "run", help="Run four independent replay processes, then a scoring process"
+        "run", help="Run hard controls and independent penalty processes, then score"
     )
     run.add_argument(
         "--baseline", type=Path, default=ROOT / "var/l2-20261202/remote-task4/baseline"
@@ -366,18 +476,30 @@ def main() -> int:
     run.add_argument("--match-id", default="20250501_LAL_MIN")
     run.add_argument("--labels", type=Path, default=ROOT / "var/calibration/labels-test10.json")
     run.add_argument("--out", type=Path, required=True)
+    run.add_argument(
+        "--penalty",
+        type=penalty_value,
+        nargs="+",
+        action="extend",
+        help="Replacement jersey distances (repeatable); default: 0.30 0.45 0.60",
+    )
     run.set_defaults(action=run_matrix)
     arm = sub.add_parser("replay", help="Label-free frozen replay")
     arm.add_argument("--gallery", type=Path, required=True)
     arm.add_argument("--match-id", required=True)
     arm.add_argument("--out", type=Path, required=True)
     arm.add_argument("--soft-jersey-veto", action="store_true")
+    arm.add_argument("--penalty", type=penalty_value, default=6.0)
     arm.set_defaults(action=replay_arm)
     score = sub.add_parser("score", help="Verify every frozen arm before loading labels")
     score.add_argument("--out", type=Path, required=True)
     score.add_argument("--labels", type=Path, required=True)
     score.set_defaults(action=score_arms)
-    args = parser.parse_args()
+    return parser
+
+
+def main() -> int:
+    args = build_parser().parse_args()
     return args.action(args)
 
 
