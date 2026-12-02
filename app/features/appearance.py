@@ -140,7 +140,7 @@ class AppearanceExtractor:
         device: str = "cpu",
         weights_path: str | Path | None = None,
         batch_encoder: Callable[[Sequence[np.ndarray]], np.ndarray] | None = None,
-        batch_size: int = 32,
+        batch_size: int | None = None,
         expected_dim: int | None = None,
     ) -> None:
         if encoder is not None and not callable(encoder):
@@ -149,6 +149,9 @@ class AppearanceExtractor:
             raise TypeError("batch_encoder must be callable")
         if encoder is not None and weights_path is not None:
             raise ValueError("Choose an injected encoder or weights_path")
+        if batch_size is None:
+            raw_batch = os.environ.get("PLAYER_LIBRARY_APPEARANCE_BATCH")
+            batch_size = 32 if raw_batch is None or not raw_batch.strip() else int(raw_batch)
         if type(batch_size) is not int or batch_size < 1:
             raise ValueError("batch_size must be a positive integer")
         if expected_dim is not None and expected_dim not in _SUPPORTED_DIMS:
@@ -313,9 +316,11 @@ class AppearanceExtractor:
     def extract_batch(
         self,
         images: Iterable[np.ndarray],
-        batch_size: int = 32,
+        batch_size: int | None = None,
     ) -> list[AppearanceEmbedding]:
         """Extract L2-normalized embeddings for a sequence of usable RGB crops in mini-batches."""
+        if batch_size is None:
+            batch_size = self._batch_size
         if type(batch_size) is not int or batch_size < 1:
             raise ValueError("batch_size must be a positive integer")
         validated: list[tuple[np.ndarray, float]] = []

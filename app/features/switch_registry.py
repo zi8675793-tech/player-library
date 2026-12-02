@@ -310,6 +310,21 @@ SWITCHES: tuple[SwitchSpec, ...] = (
         ),
         proofs=("tests/test_appearance_aggregation.py::test_default_is_legacy_medoid",),
     ),
+    SwitchSpec(
+        name="appearance_batch",
+        description="Appearance encoder mini-batch size; unset keeps the default 32, env pins it for reproducibility.",
+        kind="env",
+        default=None,
+        engine_module="app.features.appearance",
+        engine_symbol="AppearanceExtractor",
+        engine_param="PLAYER_LIBRARY_APPEARANCE_BATCH",
+        manifest_keys=("appearance_batch", "PLAYER_LIBRARY_APPEARANCE_BATCH"),
+        entries=(
+            EntrySwitch("run_real_batches.py", env="PLAYER_LIBRARY_APPEARANCE_BATCH"),
+            EntrySwitch("scripts/ingest_lal_min_162.py", env="PLAYER_LIBRARY_APPEARANCE_BATCH"),
+        ),
+        proofs=("tests/test_appearance_batch_env.py::test_env_pins_batch_size",),
+    ),
 )
 
 BY_NAME: dict[str, SwitchSpec] = {spec.name: spec for spec in SWITCHES}

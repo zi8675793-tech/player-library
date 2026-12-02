@@ -144,6 +144,8 @@ def _no_ambient_switches(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _default_readers() -> dict[str, Any]:
+    import os
+
     from app.features.appearance import current_track_aggregation
     from app.features.segment_trim import TrimContext
     from app.features.switch_arbiter import SwitchPolicy
@@ -168,6 +170,9 @@ def _default_readers() -> dict[str, Any]:
         "segment_trim": lambda: None if TrimContext.from_environment([]) is None else "configured",
         "decision_mode": lambda: current_policy().mode.value,
         "appearance_aggregation": lambda: current_track_aggregation().value,
+        "appearance_batch": lambda: (
+            None if os.environ.get("PLAYER_LIBRARY_APPEARANCE_BATCH") is None else "configured"
+        ),
     }
 
 
