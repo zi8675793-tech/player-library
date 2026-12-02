@@ -619,6 +619,7 @@ class IncrementalMatcher:
         soft_jersey_veto: bool = False,
         state_aware_team_rules: bool = False,
         team_model: TeamModelLike | None = None,
+        include_block_reasons: bool = False,
     ) -> None:
         _finite(distance_threshold, "distance_threshold", 0, 2)
         _finite(competitive_margin, "competitive_margin", 0.04, 2)
@@ -648,6 +649,7 @@ class IncrementalMatcher:
         self.soft_jersey_veto: bool = bool(soft_jersey_veto)
         self.state_aware_team_rules: bool = bool(state_aware_team_rules)
         self.team_model: TeamModelLike | None = team_model
+        self.include_block_reasons = bool(include_block_reasons)
         self.teams: dict[str, str] = self._state_aware_team_view(self.raw_teams)
         # None keeps the legacy club-specific default; a set (even empty) comes
         # from the learned per-match model and replaces every fixed team name.
@@ -1976,6 +1978,95 @@ class IncrementalMatcher:
             teams=all_teams,
             engine=engine,
         )
+        if self.include_block_reasons:
+            for sid, decision in decisions.items():
+                if decision.outcome != DecisionOutcome.INSUFFICIENT:
+                    continue
+                blocks = list(decision.evidence.get("blocked_by", ()))
+                candidates = {}
+                details = all_score_details.get(sid, {})
+                ranked = sorted((d, pid) for pid, (d, _, _) in details.items() if math.isfinite(d))
+                for pid, (distance, reason, _) in sorted(details.items()):
+                    if reason:
+                        # Keep cannot-link distinct: a physical exclusion is
+                        # neither a distance failure nor a semantic conflict.
+                        reasons = (
+                            [reason]
+                            if reason
+                            in {"team_conflict", "role_conflict", "jersey_conflict", "cannot_link"}
+                            else ["admission"]
+                        )
+                        if reason == "cannot_link":
+                            reasons = []
+                            history = {p.feature.segment_id for p in profile_by_id[pid].prototypes}
+                            history.update(engine.player_to_segments.get(pid, ()))
+                            for other in history - {sid}:
+                                a, b = (str(engine.roles.get(s, "")).lower() for s in (sid, other))
+                                if {a, b} == {"player", "referee"}:
+                                    reasons.append("role_conflict")
+                                a, b = (str(engine.teams.get(s, "")).upper() for s in (sid, other))
+                                if (
+                                    a
+                                    and b
+                                    and a not in _KNOWN_TEAMS_EXCLUDED
+                                    and b not in _KNOWN_TEAMS_EXCLUDED
+                                    and a != b
+                                ):
+                                    reasons.append("team_conflict")
+                                if tuple(sorted((sid, other))) in getattr(
+                                    engine, "_base_edges", {}
+                                ):
+                                    reasons.append("admission")
+                            reasons = sorted(set(reasons)) or ["admission"]
+                        result = None
+                    else:
+                        result = self._evaluate_candidate_match(
+                            sid,
+                            queries[sid],
+                            details,
+                            ranked,
+                            profile_by_id,
+                            profile_seg_counts,
+                            engine,
+                            assignments,
+                            all_transitions,
+                            all_roles,
+                            all_teams,
+                            exemplar_bank,
+                            edge_set,
+                            feature_index,
+                            use_dual_witness,
+                            total_known_videos,
+                            target_pid_override=pid,
+                        )
+                        reasons = result["blocked_by"]
+                    candidates[pid] = {
+                        "blocked_by": reasons,
+                        "distance": distance,
+                        "score_reason": reason,
+                        "margin": result["margin"] if result is not None else None,
+                        "required_margin": result["required_margin"]
+                        if result is not None
+                        else None,
+                    }
+                # Segment-level reasons describe its selected candidate; the
+                # full per-profile lists retain alternatives and hard vetoes.
+                if ranked:
+                    blocks.extend(candidates[ranked[0][1]]["blocked_by"])
+                else:
+                    blocks.extend(r for c in candidates.values() for r in c["blocked_by"])
+                if sid not in eligible or sid in all_transitions:
+                    blocks.append("admission")
+                if not blocks:
+                    blocks.append("admission")
+                decisions[sid] = replace(
+                    decision,
+                    evidence={
+                        **decision.evidence,
+                        "blocked_by": sorted(set(blocks)),
+                        "candidate_block_reasons": candidates,
+                    },
+                )
         ordered = tuple(decisions[sid] for sid in sorted(decisions))
         return IncrementalPlan(
             batch_id,
@@ -2317,6 +2408,25 @@ class IncrementalMatcher:
             "short_segment_reason": short_segment_reason,
             "dual_witness_reason": dual_witness_reason,
             "witness_diagnostics": witness_diagnostics,
+            **(
+                {
+                    "blocked_by": [
+                        name
+                        for name, blocked in (
+                            ("distance", not distance_ok),
+                            ("margin", distance_ok and not margin_ok),
+                            (
+                                "admission",
+                                not quality_ok or bool(ambiguous_reason or short_segment_reason),
+                            ),
+                            ("witness", bool(dual_witness_reason)),
+                        )
+                        if blocked
+                    ]
+                }
+                if self.include_block_reasons
+                else {}
+            ),
         }
 
     def _solve_clip_bipartite_matches(
@@ -3047,6 +3157,18 @@ class IncrementalMatcher:
                         neighbors[b].add(a)
         unassigned = set(ids)
         result: list[PlayerProfile] = []
+
+        def record_admission_block(seed: str, *reasons: str) -> None:
+            if self.include_block_reasons:
+                old = decisions[seed]
+                decisions[seed] = replace(
+                    old,
+                    evidence={
+                        **old.evidence,
+                        "blocked_by": sorted(set(reasons)),
+                    },
+                )
+
         while unassigned:
             # Seed with confirmed jersey number candidates first to anchor verified identity;
             # then highest-quality candidate to anchor a consistent identity.
@@ -3112,6 +3234,7 @@ class IncrementalMatcher:
                 for i, a in enumerate(members)
                 for b in members[i + 1 :]
             ):
+                record_admission_block(seed, "admission")
                 unassigned.remove(seed)
                 continue
 
@@ -3123,6 +3246,7 @@ class IncrementalMatcher:
                 ):
                     number = two_digit[0]
                 else:
+                    record_admission_block(seed, "admission", "jersey_conflict")
                     unassigned.remove(seed)
                     continue
             else:
@@ -3152,6 +3276,9 @@ class IncrementalMatcher:
                     else (self.min_track_a_videos if self.min_track_a_videos is not None else 1)
                 )
                 if not (witnesses >= required_track_a and quality_ok and number_available):
+                    record_admission_block(
+                        seed, "admission", *(["witness"] if witnesses < required_track_a else [])
+                    )
                     unassigned.remove(seed)
                     continue
                 track_a_triggered = True
@@ -3223,6 +3350,9 @@ class IncrementalMatcher:
                     or (has_legible and not tight_starter_ok)
                     or (has_soft and not tight_starter_ok)
                 ):
+                    record_admission_block(
+                        seed, "admission", *(["witness"] if witnesses < min_track_b_videos else [])
+                    )
                     unassigned.remove(seed)
                     continue
                 track_a_triggered = False
@@ -4915,5 +5045,70 @@ def recompute_canonical(
         decisions,
         matcher=matcher,
     )
+
+    if matcher.include_block_reasons:
+        # Diagnose the final frozen state without applying another plan. Some
+        # canonical sweeps retain an older pending decision, or discard a new
+        # proposal: distinguish that stopping rule from a current match gate.
+        pending = [
+            features[sid]
+            for sid, d in sorted(decisions.items())
+            if d.outcome == DecisionOutcome.INSUFFICIENT and sid not in isolated_sids
+        ]
+        probe = (
+            matcher.plan(
+                pending,
+                tuple(gallery.values()),
+                segments=canonical_segments,
+                batch_id="diagnostic-final-snapshot",
+                from_revision=rev,
+                player_assignments=assignments,
+                engine=base_engine.with_player_assignments(assignments),
+                feature_index=features,
+                transition_segments=transitions,
+                roles=all_roles,
+                teams=all_teams,
+                require_dual_witness=use_dual_witness,
+                _track_a_min_videos=effective_track_a,
+            )
+            if pending
+            else None
+        )
+        final = {d.segment_id: d for d in probe.decisions} if probe else {}
+        for sid, decision in list(decisions.items()):
+            if decision.outcome != DecisionOutcome.INSUFFICIENT:
+                # Later canonical swaps may promote an earlier pending row.
+                # Diagnostics belong only to the final insufficient outcome.
+                decisions[sid] = replace(
+                    decision,
+                    evidence={
+                        k: v
+                        for k, v in decision.evidence.items()
+                        if k not in {"blocked_by", "candidate_block_reasons"}
+                    },
+                )
+                continue
+            current = final.get(sid)
+            blocks = (
+                list(current.evidence["blocked_by"])
+                if current is not None and current.outcome == DecisionOutcome.INSUFFICIENT
+                else ["canonical_convergence"]
+                if current is not None
+                else ["admission"]
+            )
+            decisions[sid] = replace(
+                decision,
+                evidence={
+                    **decision.evidence,
+                    "blocked_by": blocks,
+                    "candidate_block_reasons": current.evidence.get("candidate_block_reasons", {})
+                    if current is not None
+                    else {},
+                    "block_reasons_snapshot": "final_canonical_gallery_read_only_probe",
+                    "diagnostic_probe_outcome": current.outcome.value
+                    if current is not None
+                    else None,
+                },
+            )
 
     return assignments, gallery, decisions
