@@ -1,8 +1,10 @@
 # SQLite 存储层规范
 
+> 状态：active｜更新：2026-12-01｜迁移至 017；表结构以 `app/storage/migrations/` 为准。
+
 本文档描述系统的业务持久化存储层。当前最新进展与基准见 [current-state.md](current-state.md)，整体架构见 [architecture.md](architecture.md)，流水线集成见 [pipeline.md](pipeline.md)。
 
-本项目采用强类型 SQLite 驱动，所有写操作遵循 `BEGIN IMMEDIATE` 排他事务隔离，以比赛（`match_id`）和版本修订号（`revision`）作为核心作用域，支持中断续跑、幂等重放与不可变审计追踪。现有数据库迁移脚本为 001 至 012。
+本项目采用强类型 SQLite 驱动，所有写操作遵循 `BEGIN IMMEDIATE` 排他事务隔离，以比赛（`match_id`）和版本修订号（`revision`）作为核心作用域，支持中断续跑、幂等重放与不可变审计追踪。现有数据库迁移脚本为 001 至 017。
 
 ## 模型与关系
 
@@ -85,7 +87,7 @@ finally:
     conn.close()
 ```
 
-对于已准备的待比较批次，可将 `gallery` 和 `feature_values` 传给 [身份核心调用](identity-core.md)；人工约束和模板审核分别作为相关算法调用的上下文。实际用例应在事务中组合全部变更、范围检查、revision 与审计，并在过期时重新读取和计算。
+对于已准备的待比较批次，可将 `gallery` 和 `feature_values` 传给 `app/identity/` 的增量匹配接口（分层职责见 [architecture.md](architecture.md) 第三层）；人工约束和模板审核分别作为相关算法调用的上下文。实际用例应在事务中组合全部变更、范围检查、revision 与审计，并在过期时重新读取和计算。
 
 
 ## 修订状态与旧库升级（迁移 004/005）
@@ -127,7 +129,7 @@ finally:
 automatic_support_id 指向报告，初始 unreviewed/approval=null，不能伪装成人工批准。
 人工批准须保留独立人工审核语义，显式拒绝仍可审计。正式匹配资格继续排除自动实验模板。
 查询用 workflows.read.get_discovery_reports；导出只是数据库的派生副本。
-旧库原地增加迁移，不删除既有记录或修订历史。算法和调用见 [identity-discovery.md](identity-discovery.md)。
+旧库原地增加迁移，不删除既有记录或修订历史。算法实现见 `app/identity/discovery.py`，分层职责见 [architecture.md](architecture.md) 第三层。
 
 
 ## 机器分段提案与资格保持（迁移 008）
@@ -215,3 +217,25 @@ CREATE INDEX IF NOT EXISTS idx_players_role ON players(match_id, json_extract(js
 迁移012新增`incremental_operations`，主键为`(match_id, operation_key, phase)`，保存status、snapshot_revision、committed_revision、payload_hash和result_json。旧版增量入口记录主提交、关联补算和完成状态；主提交成功后补算失败不会回滚已提交结果，普通重放续跑补算。
 
 该操作记录不保存原版OMZ tracker的全部内存状态，不能当成新引擎检查点。业务库恢复与引擎恢复由T4分别验证。
+
+## 双流特征版本与 768 维扩展（迁移 013 / 014 / 015）
+
+- **迁移 013 (`013_dual_stream_incremental.sql`)**：建立 `dual_stream_segments`、`dual_stream_profiles`、`prototypes` 与 `dual_stream_decisions`，以不可变小端 `float32` BLOB 存储特征向量。
+- **迁移 014 (`014_dual_stream_metadata.sql`)**：引入 `dual_stream_segment_metadata`（段级 `role`、`team`、`is_transition`）与 `dual_stream_revision_configs`（版本化匹配器参数），确保跨批重启与重算配置一致。
+- **迁移 015 (`015_support_768_features.sql`)**：在保持外键完整、不可变触发器与既有 512 维数据零迁移损失的前提下，重建 `dual_stream_segments` 检查约束，将 `shape_json` 放宽为 `IN ('[512]', '[768]')`，`length(vector_blob)` 放宽为 `IN (2048, 3072)`，原生支持 SRITrack DINOv3 ViT-B/16 的 768 维输出与旧版 512 维 OSNet 共存。
+- **迁移 016 (`016_match_team_model.sql`)**：新增 `dual_stream_match_team_model(match_id, revision, model_json)`，按 revision 不可变保存每场队服模型快照（相对 `TEAM_A/TEAM_B`、多原型、可靠性、塌缩原因），供分批到达时保持 A/B 语义与模型更新后复核先前归档。写入仅通过 `put_match_team_model`，读取通过 `read_match_team_model` 并挂到 `DualStreamSnapshot.team_model`。
+
+## L0 双视图证据台账（迁移 017）
+
+迁移 017（`017_segment_evidence.sql`）新增 `segment_evidence`，一段一行、按 `(match_id, segment_id, revision)` 不可变保存 L0 证据包：
+
+- `appearance_768`（3072 B）与 `appearance_512`（2048 B）同段共存，分别供 P2 语义/P3 切分核验与 P3/L3 身份度量；
+- `quality`、`n_crops`、`jersey_number`、`jersey_conf` 为可直接查询的列；
+- 角色、队别、场内、号码票分布、palette、轨迹统计放在 `evidence_json`，由 `app/features/segment_evidence.py` 的冻结数据类解释；
+- `feature_version` 当前为 `dual-v1`，`created_revision` 记录物化时的比赛 revision。
+
+写入仅通过 `app/storage/segment_evidence.py` 的 `put_segment_evidence` / `put_segment_evidence_batch`，相同 revision 的相同内容幂等、不同内容抛 `StorageConflict`；UPDATE/DELETE 由触发器拒绝。`scripts/build_segment_evidence.py` 从同段 768 与 512 两个证据库按 `segment_id`、`input_hash` 对齐物化，支持 `--limit` 与 `--verify-only`。
+
+注意：`dual_stream_segments` 仍是单视图增量表，未被改写；L0 台账是派生只读层，不替代增量事实表。
+
+LAL-162 的落库版本：revision 162 是原始双视图证据（角色/队别/场内全 UNKNOWN）；revision 163 是 L1b v2 标签写回的中间版；**revision 164 是当前 L1 标签版**（L1a v2 + L1b v4，写入 `scripts/write_l1_labels.py --base-revision 162 --revision 164`）。`read_segment_evidence` 默认读最新 revision，因此下游现在直接拿到带 L1 标签的证据包；复核旧版时必须显式传 `revision=162`。

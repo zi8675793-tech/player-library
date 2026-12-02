@@ -3,7 +3,7 @@
 > [!NOTE] 历史演进与评测基准说明
 > 本文档记录项目早期探索阶段（2026-11-06 ~ 2026-11-09）的实验运行产物与交付记录。
 > 早期报告中出现的“97.22% 活跃段覆盖率”系基于排除全部未知段的浮动分母得出；项目已在 2026-11-09 身份修复计划（阶段0~阶段2）中全面纠正为以全场固定分母（10 个比赛片段机器输入、158 条原始轨迹、1,759 个特征样本、75,465 条逐帧观测、1,346.35 秒时长）为基准的统一 7 级覆盖漏斗。
-> 最新正式基线指标与修复产物请参见 `var/identity-repair/stage-2/handoff.txt`、[增量身份更新规范](../docs/incremental-identity.md) 与 [实施计划](../docs/implementation-plan.md)。
+> 最新正式基线指标与修复产物请参见 `var/identity-repair/stage-2/handoff.txt`、`app/identity/incremental.py`（无独立文档） 与 [实施计划](../docs/implementation-plan.md)。
 
 ## 1. 增量流形分批更新实验（2026-11-09 早期探索运行）
 
@@ -69,7 +69,7 @@
 
 | 片段 | 轨迹 | 时间半开范围（秒） | 帧半开范围 | 原始样本数 | segment_id |
 | --- | --- | --- | --- | --- | --- |
-| 20 | 1 | [0.133333, 2.700000) | [8, 162) | 9 | `segc_50a19f14dd6dfc11059d8d90384e4d28` |
+| 20 | 1 | 0.133333, 2.700000) | [8, 162) | 9 | `segc_50a19f14dd6dfc11059d8d90384e4d28` |
 | 6 | 5 | [0.966667, 2.316667) | [58, 139) | 3 | `segc_b0fc3f2236c38edc5bda7e4da55a0404` |
 
 关联段对：`dsp_ac2ad7072a5336e4c3a91c306fd86d23`；双向中位数的较大值为 0.223170，这是距离，不是身份概率。
@@ -135,12 +135,12 @@ uv run python -m app.presentation.cli baseline --config examples/machine-discove
 策略指纹：`67758d4d999c2b3ee9b3e24c324e1860777d40249af881f47bda423106a122d5`。
 实现指纹：`f43ca10410627dacc673bb9ce0ec576d893bc3dd10d10361f03313991a8b878b`。
 
-冻结产物：[summary](../var/identity-discovery/discovery-20261106-final-v2/summary.json)、
-[predictions](../var/identity-discovery/discovery-20261106-final-v2/predictions.json)、
-[discovery](../var/identity-discovery/discovery-20261106-final-v2/discovery.json)、
-[config](../var/identity-discovery/discovery-20261106-final-v2/config.json)、
-[input-manifest](../var/identity-discovery/discovery-20261106-final-v2/input-manifest.json)、
-[artifact-hashes](../var/identity-discovery/discovery-20261106-final-v2/artifact-hashes.json)。
+冻结产物：[summary（`../var/identity-discovery/discovery-20261106-final-v2/summary.json`）、
+predictions（`../var/identity-discovery/discovery-20261106-final-v2/predictions.json`）、
+discovery（`../var/identity-discovery/discovery-20261106-final-v2/discovery.json`）、
+config（`../var/identity-discovery/discovery-20261106-final-v2/config.json`）、
+input-manifest（`../var/identity-discovery/discovery-20261106-final-v2/input-manifest.json`）、
+artifact-hashes（`../var/identity-discovery/discovery-20261106-final-v2/artifact-hashes.json`）。
 
 ## 剩余风险
 

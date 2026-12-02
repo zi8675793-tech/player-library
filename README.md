@@ -10,7 +10,7 @@
 
 1. **双流特征提取 (Dual-Stream Feature)**：
    - **强物理证据流 (Jersey Number OCR / JNR)**：从人体切片中自动检测与识别球衣号码（如 27、10、15），实现同队球员在物理层面的绝对剥离（一票否决/一票通过）。
-   - **外观表征流 (Visual Appearance ReID)**：提取 512 维姿态感知深度外观特征向量。
+   - **外观表征流 (Visual Appearance ReID)**：默认 768 维（SRITrack DINOv3 ViT-B/16，L2 归一化），旧 OSNet 512 维路径保留兼容。
 2. **时空硬排他约束网络 (Spatio-Temporal Cannot-Link Engine)**：
    - 物理不可能定理：同一时间、同一摄像机视角下出现的不同人物轨迹，距离再近也绝对不可能是同一人（边权重设为 $+\infty$），杜绝同帧混人。
 3. **多原型动态图库与增量三态决策 (Multi-Prototype Incremental Gallery)**：
@@ -20,7 +20,7 @@
    - 强事务与幂等中断续跑，不可变审计日志。
 5. **防火墙独立黄金评测 (Evaluation Harness)**：
    - 推理阶段绝对严禁读取任何人工标注（`annotations.csv` / `target/`）。
-   - 预测和几何对应冻结后，由独立评测防火墙在固定 70 分母上独立打分。
+   - 预测和几何对应冻结后，由独立评测防火墙按冻结口径打分（多数据集矩阵，见 `docs/evaluation-harness.md`）。
 
 ---
 
@@ -28,13 +28,16 @@
 
 | 文档 | 作用 |
 | :--- | :--- |
+| [docs/README.md](docs/README.md) | **文档索引**：全部文档的状态（active / evidence / archived）与建议阅读顺序 |
 | [AGENTS.md](AGENTS.md) | **项目协同指南**：SSOT、架构分层与常用验证命令 |
 | [docs/current-state.md](docs/current-state.md) | **唯一事实来源 (SSOT)**：当前最新进展、实测基准跑分与状态 |
+| [docs/current-defaults.md](docs/current-defaults.md) | **当前默认值**：由代码生成的唯一默认值清单（勿手改） |
+| [docs/decision-layer-unification-20261130.md](docs/decision-layer-unification-20261130.md) | **当前主线方案**：决策层重构总体设计与 P0–P6 验收门 |
 | [docs/architecture.md](docs/architecture.md) | **系统总体架构**：5 层分层拓扑与核心交互设计 |
 | [docs/pipeline.md](docs/pipeline.md) | **业务流水线规范**：端到端 8 阶段时序处理规范 |
 | [docs/data-contracts.md](docs/data-contracts.md) | **数据契约规范**：冻结的强类型数据模型与 Schema |
-| [docs/implementation-plan.md](docs/implementation-plan.md) | **实施计划**：四阶段目标、实现要点与验收命令 |
-| [docs/evaluation-harness.md](docs/evaluation-harness.md) | **独立评测防火墙**：防作弊独立打分与 70 分母验收标准 |
+| [docs/implementation-plan.md](docs/implementation-plan.md) | **历史实施计划（已被取代）**：仅作背景，现行计划以决策层方案为准 |
+| [docs/evaluation-harness.md](docs/evaluation-harness.md) | **独立评测防火墙**：防作弊独立打分与多数据集验收口径 |
 | [docs/storage.md](docs/storage.md) | **SQLite 存储规范**：数据库表结构、迁移与 Revision R 规范 |
 
 ---
@@ -62,7 +65,13 @@ test/
 
 坐标与时间约定：`frame_idx` 从 0 开始；`timestamp_s` 为片段内秒数；`bbox_xyxy` 为原画面像素坐标。真实数据批处理与评测入口见 `run_real_batches.py`、`run_e2e_benchmark.py` 与 [docs/evaluation-harness.md](docs/evaluation-harness.md)。
 
-**模型权重**：OSNet x1.0 (SportsMOT) 预训练权重已随仓库提供（`models/osnet_x1_0_sportsmot.pth`）；EasyOCR 的识别权重在首次运行时自动下载。
+**模型权重**：本仓库只随附旧链路所需的 OSNet x1.0 (SportsMOT) 权重（`models/osnet_x1_0_sportsmot.pth`）。当前默认链路（ViT-B/16 外观 + EBQwen OCR）的权重体积大且已 gitignore，需自备：
+
+- `models/model.pth.tar-60`（SRITrack DINOv3 ViT-B/16，加载后取 768 维 backbone，`fc` / `classifier` 被丢弃）
+- `models/EBQwen2.5-VL-3B/`（默认 OCR 后端 `ebqwen`）
+- 可选：`models/parseq_basketball_digits.pt`（PARSeq 号码识别）
+
+当前默认后端见 [docs/current-defaults.md](docs/current-defaults.md)。
 
 ---
 

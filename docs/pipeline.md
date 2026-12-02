@@ -1,5 +1,7 @@
 # 业务流水线与生命周期规范 (Pipeline Specification)
 
+> 状态：active｜更新：2026-11-30｜已知与代码不一致的流程见文末「已知流程缺陷」。
+
 本文档规范 `player-library` 端到端处理数据流的 8 个闭环阶段，明确各阶段的输入输出契约与执行逻辑。
 
 ---
@@ -68,9 +70,15 @@ sequenceDiagram
      * 对检测到的数字做字符置信度解码；
      * 轨迹内进行**时序置信度投票**（Temporal Voting）：若一条轨迹在多个关键帧高置信度命中同一号码（如 27，总置信度 $> 0.85$），赋予该轨迹确定性号码属性；否则标记为 `None`。
   2. **外观流**：
-     * 计算单帧外观 Embedding（512 维，L2 归一化）；
-     * 选取轨迹内局部高质量 medoid 帧聚合为 Tracklet Embedding。
+     * 计算单帧外观 Embedding（默认 768 维 ViT-B/16，L2 归一化；旧 OSNet 512 维兼容）；
+     * 当前用质量加权 medoid 选单帧代表整段；实测 tracklet 级同队 AUC 0.950 来自多帧均值而非 medoid，P1 将改为质量加权均值（见决策层方案 D6）。
 * **产出**：`DualStreamFeature`，携带强物理号码先验与深度表征。
+
+### 阶段 2.5：每场队服学习与段级角色/队别 (`Role & Team Admission`)
+* 从本场原片质量较好的球员躯干与短裤衣物区域提取 Lab 色、纹理与覆盖率，按比赛学习相对 `TEAM_A/TEAM_B`（队内多原型，不预设俱乐部颜色）。
+* 段级先判 `player/referee/unknown_role`，仅球员判队；队色或角色反复冲突的段标记 `needs_resplit` 并进入待定隔离，不强行多数投票。
+* 每批用本批样本更新模型后复核全部已见段；只登记置信 ≥0.55 的球员队别，模型塌缩时清空队别并降置信。
+* 模型快照按 revision 写入 `dual_stream_match_team_model`，同批重放与跨批续跑的 A/B 语义保持稳定。
 
 ### 阶段 3：构建时空排他约束网络 (`Cannot-Link Engine`)
 * **核心定理**：$\forall \text{track}_A, \text{track}_B \in \text{Clip}_k$，若 $\exists \text{frame}_t$ 满足两者在同一视频源同一物理帧中同时存在，且空间边界框无完全重叠，则：
@@ -110,4 +118,12 @@ sequenceDiagram
 ### 阶段 7 & 8：产物哈希固化与独立评分 (`Evaluation Harness`)
 * 预测完成并关闭数据库连接后，生成全套产物的 SHA256 指纹清单（`artifact-hashes.json`）；
 * 独立评分进程启动，验证产物指纹未变后，加载 `test/annotations.csv`；
-* 按同源同帧几何位置映射，在固定 70 分母上独立计算 27 号的命中数、纯度与失败归因。
+* 按同源同帧几何位置映射，在冻结口径上计算命中数、纯度与失败归因；覆盖与混人必须成对报。口径矩阵（test10 / LAL-MIN 162 / MuPNIT 五场 / OKC-DEN 224）见 [evaluation-harness.md](evaluation-harness.md)。
+
+### 已知流程缺陷（与代码不一致处）
+
+以下是当前实现与本规范不一致、且已纳入决策层改造的点，读文档的人不要按规范假设它们已经生效：
+
+1. **短轨 stitch 早于队服学习**：LAL 入口 `recover_short_overlaps=True` 默认仍不传 `team_model`，先拼接后学队服，拼错不可逆。`--cross-clip-team-model` 可把跨 clip 队伍模型带进 stitch 验证，但单独打开会把 test10 271 段抬到 315。`--stitch-after-l1a` 已实现后置：短轨先保留为 standalone segment，等 segment 级 role/team 出来后由 `SwitchArbiter` merge 分支重仲裁，10-clip 上 **315→277**，post-L1a 收回 73 条短轨；两开关仍 opt-in，新增的 16 个队伍外观切点还没有独立门。
+2. **GTA 切出的同 clip 子段无法新建身份**：`_discover` 原来要求跨 ≥2 个不同 `video_id` 见证，同 clip 内切分天然不满足，导致无号码同队换人只能 `insufficient`。**L2a 已改**：`app/identity/witness.py` 按时间块计数，同 clip 内 gap≥3s 的不重叠子段可算 2 个见证，重叠仍算 1；`witness_min_gap_s=3.0` 已进 canonical profile。**L2b 已补双侧证据**：`ChangePoint` 现在带 `left_role/right_role/left_team/right_team`，`SwitchArbiter` 的 split 规则用“外观 + role/team 变化”而不是只靠号码。**L2c 已加物理分支**：`physical_teleport` / `physical_gap` 只收中等距离、低 IoU 的跳变，距离过小/过大或两侧同号仍 pending；16 正控 / 55 干净段上物理分支 8/16、0 误切。但 strict 全量 10/16、3 误切，3 个全是 `number_timeline` 落在复核段首/段尾边界。**L2d 已加号码重复支持**：`ChangePoint.ocr_support` + `min_number_support=2`，单帧号码误读不再单独成切点；`92_2_77`（地板 logo 非球员）和 `99_4_18`（面部特写误读）被挡掉，`38_2_0` 逐帧确认是真实边界换人，冻结门为 10/16、1/55，真实干净段误切 0。team 证据已可通过 `--cross-clip-team-model` 跨 clip 学习并回传，但默认关闭，且它会在 L1a 前改变 stitch；stitch 后置仍待完成。**L2e 已加号码时间线 rescue**：`detect_track_change_points(number_timeline_extractor=...)` 在无 gap/外观候选时用独立 PARSeq 跑整轨号码时间线，`--number-timeline-rescue` opt-in；号码 `0` 视为未解码，rescue 双侧需 `min_support=3`；同队且无物理/跨队证据时只落 `pending / insufficient_confirmation`，不拆段。test10 开关前后都是 277 段，只多 1 个 pending（clip37/T18 22→28）。
+3. **`unknown_role` 被直接当非球员隔离**：入口把 `unknown_role` 全量塞进 `non_player`，而角色判定是固定几何启发式，框不完整就误杀。修复见方案 P2（unknown 中性、按后验加权）。

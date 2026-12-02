@@ -3,7 +3,7 @@
 > [!NOTE] 历史演进与最新基线导航
 > 本文档记录 2026-11-06 早期开放集合增量分批运行（`incremental-20261106-run1` 与 `run2-reversed`）。
 > 在 2026-11-09 ~ 2026-11-10 的身份修复计划（阶段2专项漏洞修复）中，增量模式进一步实现了短段增量匹配门槛支持（`min_match_buckets=2`）、短段建档隔离（`can_create_new_identity=False`）、校准档案一致性绑定（R1）、漏斗全局多批累积单调性恢复（R3）以及部分复制硬过滤（R4）。
-> 最新增量运行数据（Forward 样本覆盖率 8.02%，Reverse 样本覆盖率 10.92%，ARI 达 0.883，零物理违规且跨片 FP=0）请参见 [开放集合增量身份更新规范](../docs/incremental-identity.md) 与 `var/identity-repair/stage-2/handoff.txt`。
+> 最新增量运行数据（Forward 样本覆盖率 8.02%，Reverse 样本覆盖率 10.92%，ARI 达 0.883，零物理违规且跨片 FP=0）请参见 `app/identity/incremental.py`（无独立文档） 与 `var/identity-repair/stage-2/handoff.txt`。
 
 ## 1. 运行命令（2026-11-06 历史命令）
 

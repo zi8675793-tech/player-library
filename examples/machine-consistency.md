@@ -3,12 +3,12 @@
 > [!NOTE] 历史演进与最新策略说明
 > 本文档记录 2026-11-06 首版 `track-consistency-v1` 的运行产物（全轨逐对一致性，产出 6 个支持段 / 33 样本）。
 > 在 2026-11-09 ~ 2026-11-10 的身份修复计划（阶段2）中，系统已全面升级为第三代局部连续外观一致性（`track-consistency-v3`），引入局部连续外观支持窗、中心样本（medoid anchor）支撑、零 far 强反证一票否决与平滑视角过渡区，支持段大幅提升至 137 段、452 样本（覆盖率 25.7%）、10,550 条观测（覆盖率 14.0%）、179.6 秒有效时长（覆盖率 13.3%），同时跨片段对偶误合并（FP）保持为 0。
-> 最新技术规范、对比实测与下游接口请参见 [机器轨迹内一致性检查规范](../docs/track-consistency.md) 与 `var/identity-repair/stage-2/handoff.txt`。
+> 最新技术规范、对比实测与下游接口请参见 `app/identity/consistency.py`（`track-consistency-v3`，无独立文档） 与 `var/identity-repair/stage-2/handoff.txt`。
 
 ## 运行与输入
 
 配置为 [machine-consistency.toml](machine-consistency.toml)，策略与接口见
-[track-consistency.md](../docs/track-consistency.md)。复现使用新的 run-id：
+`track-consistency-v3`（实现见 `app/identity/consistency.py`）。复现使用新的 run-id：
 
 ```bash
 uv run python -m app.presentation.cli baseline \

@@ -1,5 +1,7 @@
 # 数据契约规范 (Data Contracts Specification)
 
+> 状态：active（冻结契约）｜更新：2026-12-01｜字段变更需明确决策并同步 `app/contracts/`。
+
 本文档是系统内各模块交互的**强制性不可变契约 (Frozen Contracts)**。所有核心数据结构均在 `app/contracts/` 下以强类型（Python `dataclasses` 或 `pydantic`）显式定义。
 
 > [!IMPORTANT]
@@ -56,9 +58,9 @@ class JerseyNumberPrediction:
 ```python
 @dataclass(frozen=True)
 class AppearanceEmbedding:
-    vector: np.ndarray  # 形状严格限制为 (512,)，dtype=float32，L2 归一化
+    vector: np.ndarray  # 形状支持 (512,) 或 ViT-B/16 原生 (768,)，dtype=float32，L2 归一化
     quality_score: float  # 样本综合质量分 (清晰度、完整度)
-    model_name: str  # 提取模型版本标识 (如 "sports-reid-v1")
+    model_name: str  # 模型标识 (如 "sports-osnet-x1.0-sportsmot", "sritrack-dinov3-vit-b16")
 ```
 
 ### `DualStreamFeature` (双流联合特征)
@@ -69,6 +71,42 @@ class DualStreamFeature:
     jersey: Optional[JerseyNumberPrediction]  # 号码强证据 (可为空)
     appearance: AppearanceEmbedding  # 外观向量
 ```
+
+### `SegmentEvidence` (L0 共享证据包，迁移 017)
+```python
+@dataclass(frozen=True)
+class ScoredLabel:
+    label: str
+    p: float
+    state: State  # confirmed / probable / unknown / contradicted
+    support: int
+    reason: str
+
+
+@dataclass(frozen=True)
+class SegmentEvidence:
+    segment_id: str
+    video_id: str
+    t0: float
+    t1: float
+    appearance_768: np.ndarray  # 语义视图
+    appearance_512: np.ndarray  # 度量视图
+    quality: float
+    n_crops: int
+    jersey_votes: Dict[int, float]
+    jersey_number: Optional[int]
+    jersey_conf: float
+    role: Tuple[ScoredLabel, ...]
+    team: Tuple[ScoredLabel, ...]
+    on_court: ScoredLabel
+    palette: Dict[str, float]
+    track: Dict[str, float]
+    meta: Dict[str, Any]
+```
+
+`UNKNOWN` 权重为 0、不得当否定；只有 `CONTRADICTED` 可硬拒且必须带可复核证据。存储一行一段、按 revision 不可变，见 `segment_evidence` 与 `app/storage/segment_evidence.py`。
+
+L1 写回约定：`role`/`team`/`on_court` 由 `scripts/write_l1_labels.py` 从 L1b sidecar 填入新 revision，`meta.l1_label_source` 记录 sidecar 目录；原始 revision 的向量、号码票、`meta` 均不改。LAL-162 当前最新为 revision 164，revision 162 为未填语义的原始证据。
 
 ---
 
