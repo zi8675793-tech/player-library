@@ -5,27 +5,47 @@ Never touches annotations.csv or test/target/.
 
 Usage:
     uv run python show_gallery.py <run_dir>
+    uv run python show_gallery.py --database <database> --match-id <match>
 """
 
+import argparse
 import json
-import sys
+import sqlite3
 from pathlib import Path
 
-from app.storage.database import connect
 from app.storage.dual_stream import read_dual_stream_snapshot
 
 
-def main() -> None:
-    run_dir = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else None
-    if run_dir is None or not (run_dir / "player-library.sqlite3").is_file():
-        print("Usage: uv run python show_gallery.py <run_dir containing player-library.sqlite3>")
-        raise SystemExit(2)
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("run_dir", type=Path, nargs="?")
+    parser.add_argument("--database", type=Path)
+    parser.add_argument("--match-id")
+    args = parser.parse_args(argv)
+    if (args.run_dir is None) == (args.database is None):
+        parser.error("supply a run directory or --database")
+    database = (
+        args.database if args.database is not None else args.run_dir / "player-library.sqlite3"
+    ).resolve()
+    if not database.is_file():
+        parser.error(f"database does not exist: {database}")
 
-    conn = connect(run_dir / "player-library.sqlite3")
+    # A viewer must not migrate or otherwise change a frozen inference artifact.
+    conn = sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True, isolation_level=None)
+    conn.row_factory = sqlite3.Row
     try:
-        snap = read_dual_stream_snapshot(conn, "t3-real-basketball")
+        conn.execute("BEGIN")
+        matches = [row[0] for row in conn.execute("SELECT match_id FROM matches ORDER BY match_id")]
+        match_id = args.match_id
+        if match_id is None:
+            if len(matches) != 1:
+                parser.error(f"select --match-id from {matches}")
+            match_id = matches[0]
+        if match_id not in matches:
+            parser.error(f"unknown match_id {match_id!r}; available: {matches}")
+        snap = read_dual_stream_snapshot(conn, match_id)
         revision_row = conn.execute(
-            "SELECT revision FROM matches WHERE match_id='t3-real-basketball'"
+            "SELECT revision FROM matches WHERE match_id=?", (match_id,)
         ).fetchone()
         tables = {
             row[0]: conn.execute(f'SELECT COUNT(*) FROM "{row[0]}"').fetchone()[0]
@@ -46,14 +66,11 @@ def main() -> None:
     # Count decisions by outcome
     outcome_counts: dict[str, int] = {}
     for d in decisions.values():
-        outcome_counts[d] = (
-            outcome_counts.get(d, 0) + 1
-            if isinstance(d, str)
-            else outcome_counts.get(str(d), 0) + 1
-        )
+        outcome = d.outcome.value
+        outcome_counts[outcome] = outcome_counts.get(outcome, 0) + 1
 
     print("=" * 88)
-    print(f"球员档案库 (增量建库最终快照)  |  run: {run_dir.name}")
+    print(f"球员档案库 (增量建库最终快照)  |  run: {database.parent.name}  |  match: {match_id}")
     print(
         f"revision: {revision_row[0] if revision_row else snap.revision}  |  "
         f"球员档案: {len(players)}  |  轨迹段: {len(snap.segments)}  |  "

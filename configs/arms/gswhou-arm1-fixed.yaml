@@ -1,0 +1,57 @@
+# Match-scoped arm1-fixed; only clips and run description differ.
+schema: arm-config-v1
+name: gswhou-arm1-fixed
+description: GSW-HOU 10-clip pilot; identical behaviour and environment to arm1-fixed,
+  with a match-specific clip list. No effect acceptance claim.
+clips:
+- '1'
+- '2'
+- '37'
+- '62'
+- '104'
+- '110'
+- '138'
+- '148'
+- '178'
+- '179'
+env:
+  PLAYER_LIBRARY_DECISION_MODE: legacy
+  PLAYER_LIBRARY_APPEARANCE_AGGREGATION: medoid
+  PLAYER_LIBRARY_APPEARANCE_BATCH: '1'
+profile:
+  name: canonical-d
+  sha256: 08d1717df2b719f31d6ccdd514c7213584acc262a7a047724cbf90543c370136
+entries:
+  scripts/ingest_lal_min_162.py:
+    flags:
+      --appearance-backend: vit
+      --ocr-backend: ebqwen
+      --defer-identity-oscillation: false
+      --strict-switch-policy: true
+      --consistency-gate: true
+      --prefer-consistency-split: true
+      --cross-clip-team-model: true
+      --stitch-after-l1a: true
+      --number-timeline-rescue: false
+  run_real_batches.py:
+    flags:
+      --appearance-backend: vit
+      --ocr-backend: ebqwen
+      --defer-identity-oscillation: false
+      --gta-split: true
+      --local-resampling: false
+      --strict-switch-policy: true
+      --promote-pending-boundaries: false
+      --consistency-gate: true
+      --prefer-consistency-split: true
+      --no-role-team-admission: false
+expected_blocks:
+  status: pending-remeasure
+  segments: null
+  assigned_segments: null
+  active_profiles: null
+  active_prototypes: null
+  transition_segments: null
+  source: docs/gswhou-pilot-20261202.md
+  note: Independent unseen-game pilot; report coverage and blind contamination together.
+    No comparison to the LAL test10 denominator.
