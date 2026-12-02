@@ -1,6 +1,6 @@
 # 业务流水线与生命周期规范 (Pipeline Specification)
 
-> 状态：active｜更新：2026-11-30｜已知与代码不一致的流程见文末「已知流程缺陷」。
+> 状态：active｜更新：2026-12-02｜已知与代码不一致的流程见文末「已知流程缺陷」。
 
 本文档规范 `player-library` 端到端处理数据流的 8 个闭环阶段，明确各阶段的输入输出契约与执行逻辑。
 
@@ -17,6 +17,8 @@ sequenceDiagram
     participant Engine as 增量匹配引擎 (Incremental Engine)
     participant DB as SQLite 仓储 (Storage Engine)
     participant Eval as 独立评分防火墙 (Eval Firewall)
+
+    Note over App: 阶段 0: 跑批前预检（树身份/清洁/开关/资产/run-root）
 
     Note over App,Adapt: 阶段 1: 上游数据受控摄入
     App->>Adapt: 读取 test/track/ 下的 tracks.jsonl 与 samples/*.png
@@ -51,6 +53,29 @@ sequenceDiagram
 ---
 
 ## 2. 流水线阶段详解
+
+### 阶段 0：跑批前预检 (`preflight`)
+
+跑批的第一道硬门，在**将要运行的那棵树**上执行（本地 checkout，或远程解包 bundle 后的树）：
+
+```bash
+uv run python scripts/preflight_run.py \
+    --arm configs/arms/arm0.yaml \
+    --manifest var/<task>/run-<timestamp>/run.manifest.json \
+    --run-root var/<task>/run-<timestamp>/
+```
+
+五道检查，任一失败即退出码 1，且**不写** `preflight.json`（不让失败留下可被误用的回执）：
+
+1. `tree_identity`：按 expected-source-fingerprints 逐文件 sha256 比对，且清单必须覆盖 `app/**`、`run_real_batches.py`、`scripts/ingest_lal_min_162.py`；声明文件缺失、被改、是符号链接都失败。
+2. `tree_clean`：声明 scope 内不得出现清单外文件（手工补丁即失败）；`git status --porcelain` 必须为空；manifest 声明了 `source.commit` 时必须等于 HEAD。
+3. `switches`：读 `switches` 块并调用 `validate_manifest_switches(switches, entry=<入口>)`，非空即失败；未知键、"声称打开但入口设不了"都算失败。`--arm` 时 switches 由臂的 flags/env 推导，不接受手写。
+4. `assets`：`videos` / `tracks` / `video_meta` / `model_weights` / `drift_scores` 五类都必须存在且带 sha256；manifest 里写了 `sha256` 的必须一致，缺任何一类都失败。
+5. `run_root`：候选路径可写，剩余空间 ≥ `--min-free-gib`（默认 10 GiB），并记录 `df` 前后快照。
+
+通过时写 `<run_root>/preflight.json`：schema、时间、host、逐项 PASS/FAIL 与证据、自身 canonical `self_sha256`。
+`--emit-fingerprints <path>` 从当前树冻结清单，应在 bundle 时生成并随包携带，远程只比对。
+只给 `--switches`（没有 manifest / `--expected-fingerprints` / 资产清单）时，第 1、4 道无法证明，整体判 FAIL——这是检查，不是可跳过的分支。
 
 ### 阶段 1：受控机器输入摄入 (`Ingestion`)
 * **输入源**：
@@ -127,3 +152,85 @@ sequenceDiagram
 1. **短轨 stitch 早于队服学习**：LAL 入口 `recover_short_overlaps=True` 默认仍不传 `team_model`，先拼接后学队服，拼错不可逆。`--cross-clip-team-model` 可把跨 clip 队伍模型带进 stitch 验证，但单独打开会把 test10 271 段抬到 315。`--stitch-after-l1a` 已实现后置：短轨先保留为 standalone segment，等 segment 级 role/team 出来后由 `SwitchArbiter` merge 分支重仲裁，10-clip 上 **315→277**，post-L1a 收回 73 条短轨；两开关仍 opt-in，新增的 16 个队伍外观切点还没有独立门。
 2. **GTA 切出的同 clip 子段无法新建身份**：`_discover` 原来要求跨 ≥2 个不同 `video_id` 见证，同 clip 内切分天然不满足，导致无号码同队换人只能 `insufficient`。**L2a 已改**：`app/identity/witness.py` 按时间块计数，同 clip 内 gap≥3s 的不重叠子段可算 2 个见证，重叠仍算 1；`witness_min_gap_s=3.0` 已进 canonical profile。**L2b 已补双侧证据**：`ChangePoint` 现在带 `left_role/right_role/left_team/right_team`，`SwitchArbiter` 的 split 规则用“外观 + role/team 变化”而不是只靠号码。**L2c 已加物理分支**：`physical_teleport` / `physical_gap` 只收中等距离、低 IoU 的跳变，距离过小/过大或两侧同号仍 pending；16 正控 / 55 干净段上物理分支 8/16、0 误切。但 strict 全量 10/16、3 误切，3 个全是 `number_timeline` 落在复核段首/段尾边界。**L2d 已加号码重复支持**：`ChangePoint.ocr_support` + `min_number_support=2`，单帧号码误读不再单独成切点；`92_2_77`（地板 logo 非球员）和 `99_4_18`（面部特写误读）被挡掉，`38_2_0` 逐帧确认是真实边界换人，冻结门为 10/16、1/55，真实干净段误切 0。team 证据已可通过 `--cross-clip-team-model` 跨 clip 学习并回传，但默认关闭，且它会在 L1a 前改变 stitch；stitch 后置仍待完成。**L2e 已加号码时间线 rescue**：`detect_track_change_points(number_timeline_extractor=...)` 在无 gap/外观候选时用独立 PARSeq 跑整轨号码时间线，`--number-timeline-rescue` opt-in；号码 `0` 视为未解码，rescue 双侧需 `min_support=3`；同队且无物理/跨队证据时只落 `pending / insufficient_confirmation`，不拆段。test10 开关前后都是 277 段，只多 1 个 pending（clip37/T18 22→28）。
 3. **`unknown_role` 被直接当非球员隔离**：入口把 `unknown_role` 全量塞进 `non_player`，而角色判定是固定几何启发式，框不完整就误杀。修复见方案 P2（unknown 中性、按后验加权）。
+
+---
+
+## 3. 跑批步骤（远程与本地通用）
+
+0. **preflight（第 0 步，硬门）**：在将要运行的树上跑 `scripts/preflight_run.py`（见阶段 0）。
+   - 通过后必须存在 `<run_root>/preflight.json`；没有回执、回执非 PASS、五项有任一 FAIL、`self_sha256` 对不上、或回执里的 run root 不是本次目录，`scripts/run_with_preflight.py` 一律以退出码 3 拒绝开跑。
+   - 预检失败时**不得**用放宽阈值（`--min-free-gib`）、跳过检查、手改/伪造回执的方式换绿；先修树、补资产或换 run root。
+   - 远程流程：核对 bundle sha256 → 解包 → 在解包树上跑 preflight；**不要**在远程改代码后重跑 preflight 当作通过。
+1. **bundle / sync（仅远程）**：按 [README](README.md) §7「远程执行铁律」与 `scripts/bundle_remote.py` 从本地 commit 生成 bundle，远程只解包执行。
+2. **启动跑批**（包装脚本强制带回执）：
+   ```bash
+   uv run python scripts/run_with_preflight.py --run-root var/<task>/run-<timestamp>/ -- \
+       uv run python scripts/ingest_lal_min_162.py --arm arm0 --data ... --videos ... --out ...
+   ```
+   行为开关只来自 `--arm <name>`；包装脚本只校验回执并原样执行命令，不改任何算法行为。
+3. **回传与引用**：产物落 `var/<task>/run-<timestamp>/` 并随包带 `preflight.json`；引用任何数字前先查 [non-reproducible-artifacts.md](non-reproducible-artifacts.md)，bundle commit 不在本地历史的按 `provisional` 处理。
+
+
+---
+
+## 4. 实验臂（arm）与远程执行
+
+跑批的"这一组开关"不再由命令行临时组合，也不由 manifest 手写：它是一份命名的臂文件。
+
+### 3.1 臂文件
+
+`configs/arms/<name>.yaml`（schema `arm-config-v1`）对一个臂写死下列内容：
+
+| 字段 | 含义 |
+|---|---|
+| `clips` | 本臂使用的 clip id 列表 |
+| `env` | 本臂要求的进程环境；登记过的 env 开关必须逐个列出，`null` 表示显式取消 |
+| `profile` | `canonical-d` 的 `name` + `sha256`；运行代码的 profile 指纹不符即拒绝 |
+| `entries` | 每个入口（`scripts/ingest_lal_min_162.py`、`run_real_batches.py`）的**完整** flag 映射，包括所有关闭项 |
+| `expected_blocks` | 预期四元组/段数，`status` 为 `current-baseline` / `pending-remeasure` / `exploratory`，可为 `null` |
+
+当前三臂：`arm0`（canonical 行为）、`arm1-fixed`（strict + cross-clip 队伍模型 + post-L1a stitch + consistency gate + prefer consistency split）、`arm2-explore`（`arm1-fixed` 去掉 consistency gate 的单变量消融）。
+
+未知顶层键、未知入口、未知参数、未在 `app/features/switch_registry.py` 登记的布尔开关、未登记的 env 变量、profile sha 不符都会在解析前报错；臂文件里出现 `switches:` 块会被明确拒绝。
+
+### 3.2 入口：`--arm NAME`
+
+两个入口都用 `build_parser()` 提供参数表，并接受 `--arm <name>`：
+
+1. 读取 `configs/arms/<name>.yaml`，按入口取出 flag 映射并展开成真实 argparse 参数；
+2. 用**同一个** `build_parser()` 解析，因此臂无法命名入口不认识的参数；
+3. 门控开关不能与 `--arm` 同时出现在命令行（臂是唯一来源），臂已定义的参数也不能被命令行覆盖；只有部署路径（`--data`、`--videos`、`--out`、`--run-dir`、`--input-dir`、`--device` 等）随命令行给；
+4. 臂的 `env` 在解析后写入进程环境（`null` 会 unset），clips 取臂文件。
+
+不带 `--arm` 时行为与改造前逐字节一致（旧的显式 flag 仍可用，供单元测试与单点排查）。
+
+### 3.3 manifest 由入口生成
+
+`--arm` 运行会在输出目录写 `arm-manifest.json`（schema `arm-manifest-v2`）：`arm`、`entry`、`clips`、`source`（commit + 工作树是否干净）、`profile`、`env`、`switches`、`expected_blocks`。
+
+`switches` 的唯一来源是：
+
+```python
+manifest_switches(script, vars(namespace), os.environ)
+validate_manifest_switches(switches, entry=script)  # 非空即 raise
+```
+
+因此"manifest 说 true、入口设不了"不再可能：生成值来自入口真实解析结果，未登记键与"声称打开但入口设不了"的开关都会被拒。离线生成/校验：
+
+```bash
+uv run python scripts/build_arm_manifest.py --entry ingest --check
+uv run python scripts/build_arm_manifest.py --entry ingest --arm arm1-fixed --out-dir var/arms-20261202
+```
+
+### 3.4 远程只执行
+
+远程机器不写代码。流程固定为 **本地 commit → bundle → sync → 远程执行**：
+
+```bash
+uv run python scripts/bundle_remote.py make          # 仅从 HEAD 打包；tracked tree 有改动即拒绝
+uv run python scripts/bundle_remote.py verify var/bundles/player-library-<sha>.tar.gz
+uv run python scripts/bundle_remote.py sync var/bundles/player-library-<sha>.tar.gz \
+    --remote <user@host>:/root/autodl-tmp/bundles
+```
+
+远程核对 sha256 后解包到全新目录，用 `--arm <name>` 启动；臂文件、manifest、switches 都随 bundle 到达。回传产物引用前先查 [non-reproducible-artifacts.md](non-reproducible-artifacts.md)。

@@ -8,18 +8,32 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import sys
 import time
 from pathlib import Path
 
 from app.evaluation.golden_freeze import blind_inputs
+from app.features.arm_config import parse_args_with_arm, write_manifest
 from app.features.backend_defaults import add_feature_backend_arguments
 from app.features.jersey_team import MatchTeamModel, update_match_team_model
 from app.features.run_profile import canonical_profile
 from app.features.switch_arbiter import SwitchPolicy
 
+ENTRY = "scripts/ingest_lal_min_162.py"
 
-def main() -> None:
+
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--arm",
+        default=None,
+        metavar="NAME",
+        help=(
+            "Run a pinned arm from configs/arms/<name>.yaml: the YAML supplies every "
+            "behaviour switch and the run environment; only runtime paths may accompany "
+            "it. Without --arm the explicit flags below keep working unchanged."
+        ),
+    )
     parser.add_argument("--data", type=Path, required=True, help="Path to data_lal_min root")
     parser.add_argument(
         "--videos", type=Path, required=True, help="Path to 20250501_LAL_MIN mp4 dir"
@@ -116,9 +130,15 @@ def main() -> None:
         default=None,
         help="Device for the number-timeline rescue (defaults to --device)",
     )
-    args = parser.parse_args()
+    return parser
+
+
+def main() -> None:
+    args, _manifest = parse_args_with_arm(build_parser(), sys.argv[1:], ENTRY)
     if args.osnet_device is None:
         args.osnet_device = args.device
+    if getattr(args, "arm_clips", None) and args.clips is None:
+        args.clips = list(args.arm_clips)
     with blind_inputs():
         run(args)
 
@@ -156,6 +176,10 @@ def run(args: argparse.Namespace) -> None:
         (inputs / part).mkdir(parents=True, exist_ok=True)
     crops = out / "crops"
     crops.mkdir(exist_ok=True)
+    arm_manifest = getattr(args, "arm_manifest", None)
+    if arm_manifest is not None:
+        # Generated from the parsed namespace, never copied from a previous run.
+        write_manifest(out / "arm-manifest.json", arm_manifest)
 
     input_dir = args.data.resolve(strict=True) / "track"
     video_dir = args.videos.resolve(strict=True)
@@ -198,6 +222,7 @@ def run(args: argparse.Namespace) -> None:
 
     config = {
         "match_id": args.match_id,
+        **({"arm": args.arm} if args.arm else {}),
         "clips": clips,
         "video_paths": inventory,
         "ocr_device": args.device,

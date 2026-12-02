@@ -53,6 +53,7 @@ from app.features.appearance import (  # noqa: E402
     ViTAppearanceExtractor,
     _normalize_vector,
 )
+from app.features.arm_config import parse_args_with_arm, write_manifest  # noqa: E402
 from app.features.backend_defaults import (  # noqa: E402
     DEFAULT_APPEARANCE_BACKEND,
     DEFAULT_OCR_BACKEND,
@@ -2855,8 +2856,21 @@ def run_inference_batches(
     return run_dir
 
 
-def main():
+ENTRY = "run_real_batches.py"
+
+
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--arm",
+        default=None,
+        metavar="NAME",
+        help=(
+            "Run a pinned arm from configs/arms/<name>.yaml: the YAML supplies every "
+            "behaviour switch and the run environment; only runtime paths may accompany "
+            "it. Without --arm the explicit flags below keep working unchanged."
+        ),
+    )
     parser.add_argument(
         "--run-dir", type=Path, default=None, help="Target run directory (defaults to var/runs)"
     )
@@ -2925,12 +2939,16 @@ def main():
             "(default: enabled; cross-team/referee blocks and same-team jersey discount)"
         ),
     )
-    args = parser.parse_args()
+    return parser
 
-    run_inference_batches(
+
+def main():
+    args, arm_manifest = parse_args_with_arm(build_parser(), sys.argv[1:], ENTRY)
+    clips = tuple(args.arm_clips) if getattr(args, "arm_clips", None) else CLIPS
+    run_dir = run_inference_batches(
         run_dir=args.run_dir,
         project_root=PROJECT,
-        clips=CLIPS,
+        clips=clips,
         input_dir=args.input_dir,
         device=args.device,
         appearance_backend=args.appearance_backend,
@@ -2946,6 +2964,8 @@ def main():
         consistency_gate=args.consistency_gate,
         prefer_consistency_split=args.prefer_consistency_split,
     )
+    if arm_manifest is not None and isinstance(run_dir, Path):
+        write_manifest(Path(run_dir) / "arm-manifest.json", arm_manifest)
 
 
 if __name__ == "__main__":

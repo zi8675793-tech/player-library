@@ -20,14 +20,14 @@
 
 | 文档 | 日期 | 作用 |
 |---|---|---|
-| [current-state.md](current-state.md) | 2026-11-30 | **SSOT**：基准数字、当前默认、主线任务、口径与作废声明 |
+| [current-state.md](current-state.md) | 2026-12-02 | **SSOT**：基准数字、当前默认、主线任务、口径与作废声明 |
 | [current-defaults.md](current-defaults.md) | 自动生成 | **默认值唯一来源**；`scripts/generate_current_defaults.py --check` 校验 |
 | [non-reproducible-artifacts.md](non-reproducible-artifacts.md) | 2026-12-02 | **不可复现产物登记**：来自未回传 patch 的产物清单与 provisional 引用纪律 |
 | [decision-layer-unification-20261130.md](decision-layer-unification-20261130.md) | 2026-11-30 | **当前总体方案**：四铁律、五段流水线、P0–P6 验收门 |
 | [field-aligned-remediation-plan-20261202.md](field-aligned-remediation-plan-20261202.md) | 2026-12-02 | **P3 之后的执行细化**：领域对照、P0–P4 整改顺序与评测口径（分层/铁律以总体方案为准） |
 | [decision-layer-adr-20261130.md](decision-layer-adr-20261130.md) | 2026-11-30 | 决策记录：D1–D6 与理由；与总体方案冲突时以总体方案为准 |
 | [architecture.md](architecture.md) | 2026-11-30 | 五层架构与各层职责 |
-| [pipeline.md](pipeline.md) | 2026-11-30 | 端到端 8 阶段流程 + 已知流程缺陷 |
+| [pipeline.md](pipeline.md) | 2026-12-02 | 端到端 8 阶段流程 + 阶段 0 preflight 跑批硬门 + 已知流程缺陷 |
 | [data-contracts.md](data-contracts.md) | 冻结 | 数据结构契约（字段不许擅自改） |
 | [storage.md](storage.md) | 2026-11-30 | SQLite 表、迁移 001–016、Revision R |
 | [evaluation-harness.md](evaluation-harness.md) | 2026-11-30 | 防作弊防火墙、四数据集口径、匹配层指标 |
@@ -105,6 +105,9 @@
 |---|---|
 | 默认后端 / 阈值 / 开关 | 改代码 → `uv run python scripts/generate_current_defaults.py` 重新生成 `current-defaults.md` |
 | 新增受门控开关 / 入口布尔参数 | `app/features/switch_registry.py` 登记 + `tests/test_switch_contract.py`（不登记即红） |
+| 新增/修改实验臂 | `configs/arms/*.yaml` 必须列全两个入口的 flag、env、clips、profile sha、expected blocks；`tests/test_arm_config.py` 会拒绝未知键/未登记开关，并校验 manifest 的 `switches` 由入口生成 |
+| 远程跑批或 bundle 同步 | [pipeline.md](pipeline.md) §4 + `scripts/bundle_remote.py`；产物落 `var/<task-id>/` 并在 handoff 写明 bundle commit |
+| 新增/修改跑批前检查 | [pipeline.md](pipeline.md) §2 阶段 0 / §3 + `scripts/preflight_run.py`；五道检查任一失败不写 `preflight.json`，`scripts/run_with_preflight.py` 无回执拒绝开跑 |
 | 新基准数字、任务进度 | [current-state.md](current-state.md) §1 / §3 / §7 |
 | 新增不可复现产物，或引用其数字 | [non-reproducible-artifacts.md](non-reproducible-artifacts.md)（引用必须带 `provisional`） |
 | 新评测协议或口径 | [evaluation-harness.md](evaluation-harness.md) |
@@ -112,6 +115,14 @@
 | 契约字段 | [data-contracts.md](data-contracts.md)（冻结，需明确决策） |
 | 方案变更 | [decision-layer-unification-20261130.md](decision-layer-unification-20261130.md)，理由进 [ADR](decision-layer-adr-20261130.md) |
 | 新增一次性实验报告 | 建文件 + 本页 §3 登记 `evidence` |
+
+**远程执行铁律**（`AGENTS.md` 是 skip-worktree，规则以本节为准）：
+
+0. **每次跑批先过 preflight**：`scripts/preflight_run.py` 的五道检查（树身份 / 树清洁 / 开关可达 / 资产 / run-root）任一失败即退出 1，且不写 `preflight.json`；没有 `<run_root>/preflight.json` 时 `scripts/run_with_preflight.py` 以退出码 3 拒绝开跑。不得用放宽阈值、跳过检查或手改/伪造回执换绿。
+1. 远程机器**只执行**，不写代码、不打补丁、不改阈值。
+2. 任何代码改动必须走 **本地 commit → bundle → sync**：`uv run python scripts/bundle_remote.py make` 在 tracked tree 有未提交改动时拒绝打包；bundle 由 `git archive HEAD` 生成，收据记录 commit 与 sha256。
+3. 远程解包后先核对 bundle 的 sha256，在解包树上跑 preflight，再运行 `--arm <name>`；臂的 flag 只能来自 `configs/arms/<name>.yaml`，manifest 的 `switches` 由入口生成，不接受手写。
+4. 远程产物回传后引用前先查 [non-reproducible-artifacts.md](non-reproducible-artifacts.md)；bundle commit 不在本地历史的产物按 `provisional` 处理。
 
 ## 8. 链接策略（重要）
 

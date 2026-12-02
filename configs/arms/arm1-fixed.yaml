@@ -1,0 +1,58 @@
+# Arm 1 (fixed): the strict L2 stack plus the within-segment consistency gate.
+#
+# This is the arm the 2026-12-02 phase-1 run claimed but could not set from the
+# entry: strict + cross-clip team model + post-L1a stitch + consistency gate +
+# consistency split preference.  The entry wiring now exists in this tree
+# (tests/test_consistency_entry_wiring.py), so the same switches are settable by
+# name instead of hand-written into a manifest.
+schema: arm-config-v1
+name: arm1-fixed
+description: >-
+  Strict switch policy with cross-clip team model, post-L1a stitch, the
+  within-segment consistency gate and the consistency split preference. Drift
+  scores and the number-timeline rescue stay off.
+clips: ["3", "6", "11", "20", "30", "37", "43", "50", "63", "68"]
+env:
+  PLAYER_LIBRARY_DECISION_MODE: legacy
+  PLAYER_LIBRARY_APPEARANCE_AGGREGATION: medoid
+  PLAYER_LIBRARY_SEGMENT_TRIM_SCORES: null
+profile:
+  name: canonical-d
+  sha256: 08d1717df2b719f31d6ccdd514c7213584acc262a7a047724cbf90543c370136
+entries:
+  scripts/ingest_lal_min_162.py:
+    flags:
+      --appearance-backend: vit
+      --ocr-backend: ebqwen
+      --defer-identity-oscillation: false
+      --strict-switch-policy: true
+      --consistency-gate: true
+      --prefer-consistency-split: true
+      --cross-clip-team-model: true
+      --stitch-after-l1a: true
+      --number-timeline-rescue: false
+  run_real_batches.py:
+    flags:
+      --appearance-backend: vit
+      --ocr-backend: ebqwen
+      --defer-identity-oscillation: false
+      --gta-split: true
+      --local-resampling: false
+      --strict-switch-policy: true
+      --promote-pending-boundaries: false
+      --consistency-gate: true
+      --prefer-consistency-split: true
+      --no-role-team-admission: false
+expected_blocks:
+  status: pending-remeasure
+  segments: null
+  assigned_segments: null
+  active_profiles: null
+  active_prototypes: null
+  transition_segments: null
+  source: docs/non-reproducible-artifacts.md (phase1-arm1-quick registrations)
+  note: >-
+    The phase-1 arm1 numbers (235 / 83 / 20 / 78) are provisional and the arm
+    itself was registered as "targeted drift scores only, not full arm1"; they
+    are not an expectation for this arm. Re-measure from a local commit before
+    quoting any four-tuple.

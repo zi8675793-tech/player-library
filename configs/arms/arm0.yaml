@@ -1,0 +1,56 @@
+# Arm 0: the current canonical behaviour.
+#
+# Every behaviour flag of both entry points is listed explicitly, including the
+# ones that are off.  Nothing here may rely on a parser or engine default: the
+# point of an arm is that the complete combination is written down and checked.
+# `switches` is deliberately absent — it is generated from the parsed namespace
+# by app/features/switch_registry.py and validated against the entry.
+schema: arm-config-v1
+name: arm0
+description: >-
+  Canonical baseline: no L2 opt-ins. GTA split and role/team admission stay on
+  (their current defaults), decision mode legacy, medoid aggregation, no drift
+  scores, no consistency gate.
+clips: ["3", "6", "11", "20", "30", "37", "43", "50", "63", "68"]
+env:
+  PLAYER_LIBRARY_DECISION_MODE: legacy
+  PLAYER_LIBRARY_APPEARANCE_AGGREGATION: medoid
+  PLAYER_LIBRARY_SEGMENT_TRIM_SCORES: null
+profile:
+  name: canonical-d
+  sha256: 08d1717df2b719f31d6ccdd514c7213584acc262a7a047724cbf90543c370136
+entries:
+  scripts/ingest_lal_min_162.py:
+    flags:
+      --appearance-backend: vit
+      --ocr-backend: ebqwen
+      --defer-identity-oscillation: false
+      --strict-switch-policy: false
+      --consistency-gate: false
+      --prefer-consistency-split: false
+      --cross-clip-team-model: false
+      --stitch-after-l1a: false
+      --number-timeline-rescue: false
+  run_real_batches.py:
+    flags:
+      --appearance-backend: vit
+      --ocr-backend: ebqwen
+      --defer-identity-oscillation: false
+      --gta-split: true
+      --local-resampling: false
+      --strict-switch-policy: false
+      --promote-pending-boundaries: false
+      --consistency-gate: false
+      --prefer-consistency-split: false
+      --no-role-team-admission: false
+expected_blocks:
+  status: current-baseline
+  segments: 321
+  assigned_segments: 173
+  active_profiles: 25
+  active_prototypes: null
+  transition_segments: null
+  source: docs/current-state.md §1 (test10, 2026-11-30, current code)
+  note: >-
+    Machine coverage for the production test10 run, not a purity claim. The
+    four-tuple is the comparison point for the opt-in arms.

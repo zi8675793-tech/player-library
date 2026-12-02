@@ -1,0 +1,54 @@
+# Arm 2 (explore): arm1-fixed minus the within-segment consistency gate.
+#
+# One knob apart from arm1-fixed on both entries: the gate is off while strict
+# policy, the consistency split preference, the cross-clip team model and the
+# post-L1a stitch stay on.  This isolates whether the gate itself adds anything
+# to the split preference.  No four-tuple is expected until the arm is run.
+schema: arm-config-v1
+name: arm2-explore
+description: >-
+  Gate ablation: strict policy, cross-clip team model, post-L1a stitch and the
+  consistency split preference, with the within-segment consistency gate off.
+clips: ["3", "6", "11", "20", "30", "37", "43", "50", "63", "68"]
+env:
+  PLAYER_LIBRARY_DECISION_MODE: legacy
+  PLAYER_LIBRARY_APPEARANCE_AGGREGATION: medoid
+  PLAYER_LIBRARY_SEGMENT_TRIM_SCORES: null
+profile:
+  name: canonical-d
+  sha256: 08d1717df2b719f31d6ccdd514c7213584acc262a7a047724cbf90543c370136
+entries:
+  scripts/ingest_lal_min_162.py:
+    flags:
+      --appearance-backend: vit
+      --ocr-backend: ebqwen
+      --defer-identity-oscillation: false
+      --strict-switch-policy: true
+      --consistency-gate: false
+      --prefer-consistency-split: true
+      --cross-clip-team-model: true
+      --stitch-after-l1a: true
+      --number-timeline-rescue: false
+  run_real_batches.py:
+    flags:
+      --appearance-backend: vit
+      --ocr-backend: ebqwen
+      --defer-identity-oscillation: false
+      --gta-split: true
+      --local-resampling: false
+      --strict-switch-policy: true
+      --promote-pending-boundaries: false
+      --consistency-gate: false
+      --prefer-consistency-split: true
+      --no-role-team-admission: false
+expected_blocks:
+  status: exploratory
+  segments: null
+  assigned_segments: null
+  active_profiles: null
+  active_prototypes: null
+  transition_segments: null
+  source: none
+  note: >-
+    Registered so the arm is runnable by name; do not treat any number as a
+    target until it has been measured from a local commit.
