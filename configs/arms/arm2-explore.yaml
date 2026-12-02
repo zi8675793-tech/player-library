@@ -13,6 +13,7 @@ clips: ["3", "6", "11", "20", "30", "37", "43", "50", "63", "68"]
 env:
   PLAYER_LIBRARY_DECISION_MODE: legacy
   PLAYER_LIBRARY_APPEARANCE_AGGREGATION: medoid
+  PLAYER_LIBRARY_APPEARANCE_BATCH: "1"
   PLAYER_LIBRARY_SEGMENT_TRIM_SCORES: null
 profile:
   name: canonical-d

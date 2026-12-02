@@ -9,12 +9,14 @@ schema: arm-config-v1
 name: arm1-fixed
 description: >-
   Strict switch policy with cross-clip team model, post-L1a stitch, the
-  within-segment consistency gate and the consistency split preference. Drift
-  scores and the number-timeline rescue stay off.
+  within-segment consistency gate and the consistency split preference.  Drift
+  scores are supplied per run (not pinned here) and the number-timeline rescue
+  stays off.
 clips: ["3", "6", "11", "20", "30", "37", "43", "50", "63", "68"]
 env:
   PLAYER_LIBRARY_DECISION_MODE: legacy
   PLAYER_LIBRARY_APPEARANCE_AGGREGATION: medoid
+  PLAYER_LIBRARY_APPEARANCE_BATCH: "1"
   # PLAYER_LIBRARY_SEGMENT_TRIM_SCORES is intentionally NOT pinned: the drift
   # score file is a run-scoped input, supplied by the caller and verified by
   # preflight (asset kind `drift_scores`). Pinning it null here would make the
