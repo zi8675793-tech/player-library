@@ -1,9 +1,10 @@
 """Interface data only; these models do not execute or authorize workflow operations."""
 
 import math
-from typing import Annotated, Generic, Literal, Self, TypeVar
+from typing import Annotated, Generic, Literal, TypeVar
 
 from pydantic import Field, JsonValue, field_validator, model_validator
+from typing_extensions import Self  # noqa: UP035
 
 from app.contracts.common import (
     ContractModel,

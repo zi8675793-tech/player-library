@@ -37,6 +37,7 @@ from app.identity.matching import (
 from app.storage.repositories import Repository, RevisionConflict, StorageConflict
 
 OPERATION_KIND = "dual_stream_incremental"
+_SUPPORTED_APPEARANCE_DIMS = (512, 768)
 
 
 @dataclass(frozen=True)
@@ -52,6 +53,7 @@ class DualStreamSnapshot:
     teams: dict[str, str] = field(default_factory=dict)
     transition_segments: tuple[str, ...] = ()
     matcher_config: dict[str, Any] = field(default_factory=dict)
+    team_model: Any = None
 
 
 def dual_stream_json(value: Any) -> Any:
@@ -116,12 +118,13 @@ def _feature_payload(feature: DualStreamFeature) -> tuple[str, bytes]:
     vector = feature.appearance.vector
     if (
         not isinstance(vector, np.ndarray)
-        or vector.shape != (512,)
+        or vector.ndim != 1
+        or vector.shape[0] not in _SUPPORTED_APPEARANCE_DIMS
         or vector.dtype != np.float32
         or not np.isfinite(vector).all()
         or not np.isclose(np.linalg.norm(vector.astype(np.float64)), 1, rtol=1e-4, atol=1e-5)
     ):
-        raise ValueError("appearance must be a normalized finite float32 (512,) vector")
+        raise ValueError("appearance must be a normalized finite float32 (512|768,) vector")
     if not 0 <= feature.appearance.quality_score <= 1 or not feature.appearance.model_name.strip():
         raise ValueError("invalid appearance metadata")
     metadata = dual_stream_json(feature)
@@ -130,7 +133,7 @@ def _feature_payload(feature: DualStreamFeature) -> tuple[str, bytes]:
 
 
 def _load_feature(metadata: str, blob: bytes) -> DualStreamFeature:
-    if len(blob) != 512 * 4:
+    if len(blob) not in tuple(dim * 4 for dim in _SUPPORTED_APPEARANCE_DIMS):
         raise ValueError("invalid dual-stream vector byte count")
     data = json.loads(metadata)
     appearance = data["appearance"]
@@ -190,7 +193,13 @@ def read_dual_stream_snapshot(
             (match_id, revision),
         ):
             sid, input_hash, segment_json, feature_json, dtype, shape, order, blob = row
-            if (dtype, shape, order) != ("float32", "[512]", "little"):
+            if (dtype, order) != ("float32", "little") or shape not in (
+                "[512]",
+                "[768]",
+            ):
+                raise ValueError("unsupported dual-stream feature representation")
+            expected_bytes = 512 * 4 if shape == "[512]" else 768 * 4
+            if len(blob) != expected_bytes:
                 raise ValueError("unsupported dual-stream feature representation")
             segments.append(_load_segment(segment_json))
             features[sid] = _load_feature(feature_json, blob)
@@ -299,6 +308,7 @@ def read_dual_stream_snapshot(
             teams,
             tuple(sorted(transition_segments)),
             matcher_config,
+            read_match_team_model(connection, match_id, revision),
         )
     finally:
         if own_transaction:
@@ -559,7 +569,7 @@ def put_dual_stream_evidence(
             _dumps(segment),
             feature_json,
             "float32",
-            "[512]",
+            f"[{feature.appearance.vector.shape[0]}]",
             "little",
             blob,
         )
@@ -580,6 +590,61 @@ def put_dual_stream_evidence(
         )
         changed = True
     return changed
+
+
+def put_match_team_model(
+    connection: sqlite3.Connection,
+    match_id: str,
+    revision: int,
+    model: Any,
+) -> None:
+    """Persist the per-match jersey team model snapshot at a revision (immutable)."""
+    _require_transaction(connection)
+    has_table = (
+        connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='dual_stream_match_team_model'"
+        ).fetchone()
+        is not None
+    )
+    if not has_table or model is None:
+        return
+    payload = model.to_dict() if hasattr(model, "to_dict") else dict(model)
+    connection.execute(
+        "INSERT OR IGNORE INTO dual_stream_match_team_model(match_id, revision, model_json) "
+        "VALUES (?, ?, ?)",
+        (match_id, int(revision), json.dumps(dual_stream_json(payload), sort_keys=True)),
+    )
+
+
+def read_match_team_model(
+    connection: sqlite3.Connection, match_id: str, revision: int | None = None
+) -> Any:
+    """Read the newest team model at or below a revision, if any."""
+    has_table = (
+        connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='dual_stream_match_team_model'"
+        ).fetchone()
+        is not None
+    )
+    if not has_table:
+        return None
+    if revision is None:
+        row = connection.execute(
+            "SELECT model_json FROM dual_stream_match_team_model WHERE match_id=? "
+            "ORDER BY revision DESC LIMIT 1",
+            (match_id,),
+        ).fetchone()
+    else:
+        row = connection.execute(
+            "SELECT model_json FROM dual_stream_match_team_model WHERE match_id=? AND revision<=? "
+            "ORDER BY revision DESC LIMIT 1",
+            (match_id, int(revision)),
+        ).fetchone()
+    if row is None:
+        return None
+    from app.features.jersey_team import MatchTeamModel
+
+    return MatchTeamModel.from_dict(json.loads(row[0]))
 
 
 def put_dual_stream_metadata(

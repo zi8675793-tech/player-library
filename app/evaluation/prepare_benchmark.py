@@ -89,7 +89,12 @@ def database_evidence(run, predictions):
                 raise ValueError(f"Assignment projection mismatch: {sid}")
             feature = read_payload(db["feature_json"])
             if "vector_blob" in db.keys():
-                feature["appearance"]["vector"] = list(struct.unpack("<512f", db["vector_blob"]))
+                blob = db["vector_blob"]
+                if len(blob) not in (512 * 4, 768 * 4):
+                    raise ValueError(
+                        f"Unsupported appearance vector byte count on {sid}: {len(blob)}"
+                    )
+                feature["appearance"]["vector"] = list(struct.unpack(f"<{len(blob) // 4}f", blob))
             diagnostics[sid] = {"decision": decision, "feature": feature}
         return diagnostics, {
             "integrity": "ok",

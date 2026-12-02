@@ -277,6 +277,33 @@ def test_two_numbers_in_one_crop_are_not_multiple_votes(clear_crop):
     assert result.number is None and sum(result.votes.values()) <= 1
 
 
+def test_dominant_vote_mass_is_opt_in(clear_crop):
+    reader = Reader(*([[("27", 0.90)]] * 5 + [[("21", 0.97)]] * 2))
+    result = JerseyNumberExtractor(reader).extract_track([clear_crop] * 7)
+    assert result.number is None
+
+
+def test_dominant_vote_mass_confirms_despite_small_mean_margin(clear_crop):
+    reader = Reader(*([[("27", 0.90)]] * 5 + [[("21", 0.97)]] * 2))
+    result = JerseyNumberExtractor(reader, vote_mass_dominance=True).extract_track([clear_crop] * 7)
+    assert result.number == 27
+    assert result.votes == pytest.approx({27: 4.50, 21: 1.94})
+
+
+def test_dominant_vote_mass_ignores_custom_confidence_floor(clear_crop):
+    reader = Reader(*([[("27", 0.90)]] * 5 + [[("21", 0.97)]] * 2))
+    result = JerseyNumberExtractor(
+        reader, min_track_confidence=0.95, vote_mass_dominance=True
+    ).extract_track([clear_crop] * 7)
+    assert result.number is None
+
+
+def test_vote_mass_dominance_needs_three_supporting_frames(clear_crop):
+    reader = Reader(*([[("27", 0.90)]] * 2 + [[("21", 0.70)]] * 2))
+    result = JerseyNumberExtractor(reader, vote_mass_dominance=True).extract_track([clear_crop] * 4)
+    assert result.number is None
+
+
 def test_appearance_is_finite_float32_unit_vector(clear_crop):
     result = appearance().extract(clear_crop)
     assert result.vector.shape == (512,) and result.vector.dtype == np.float32
@@ -531,3 +558,25 @@ def test_recheck_uncovering_full_two_digit_overrides_occluded_single_digit(clear
         Reader([("0", 0.96)], [("0", 0.96)], [("10", 0.95)], [("10", 0.95)])
     ).extract_track([clear_crop] * 4)
     assert tied.number is None
+
+
+def test_border_clipped_single_digit_suppressed_and_sustained_two_digit_promoted(clear_crop):
+    reader = Reader()
+    reader.readtext = lambda image, **kwargs: [
+        (
+            [
+                [0.0, image.shape[0] * 0.3],
+                [12.0, image.shape[0] * 0.3],
+                [12.0, image.shape[0] * 0.6],
+                [0.0, image.shape[0] * 0.6],
+            ],
+            "5",
+            0.98,
+        )
+    ]
+    clipped = JerseyNumberExtractor(reader).extract(clear_crop)
+    assert clipped.number is None and clipped.votes == {}
+
+    ocr = JerseyNumberExtractor(Reader(*([[("5", 1.0)]] * 5), *([[("15", 0.925)]] * 4)))
+    promoted = ocr.extract_track([clear_crop] * 9)
+    assert promoted.number == 15

@@ -25,6 +25,7 @@ from app.features.dual_stream import (
     TrackletSegment,
     TrackObservation,
 )
+from app.features.run_profile import canonical_profile
 from app.identity.constraints import SpatioTemporalConstraintEngine
 from app.identity.matching import DecisionOutcome, IncrementalMatcher, recompute_canonical
 from app.storage.database import connect, transaction
@@ -120,7 +121,7 @@ class Pipeline:
             expected_revision=expected,
             segments=segments,
             extractor=self.extractor,
-            matcher=matcher,
+            matcher=matcher or IncrementalMatcher(),
         )
 
     def snapshot(self):
@@ -645,9 +646,17 @@ def _partition(assignments, segment_ids):
     }
 
 
+def _matcher_from_snapshot(snapshot):
+    kwargs = canonical_profile().matcher_kwargs()
+    kwargs.update({k: snapshot.matcher_config[k] for k in kwargs if k in snapshot.matcher_config})
+    return IncrementalMatcher(**kwargs)
+
+
 def _canonical_partition(snapshot, matcher=None):
     assignments, _, _ = recompute_canonical(
-        snapshot.segments, snapshot.features, matcher or IncrementalMatcher()
+        snapshot.segments,
+        snapshot.features,
+        matcher or _matcher_from_snapshot(snapshot),
     )
     return _partition(assignments, [s.segment_id for s in snapshot.segments])
 
@@ -729,7 +738,9 @@ def test_arrival_order_invariance_without_reconcile(tmp_path):
                 snapshot = context.snapshot()
                 live = _partition(snapshot.assignments, [s.segment_id for s in snapshot.segments])
                 canonical_assign, _, _ = recompute_canonical(
-                    cumulative, snapshot.features, IncrementalMatcher()
+                    cumulative,
+                    snapshot.features,
+                    _matcher_from_snapshot(snapshot),
                 )
                 expected_part = _partition(canonical_assign, [s.segment_id for s in cumulative])
                 assert live == expected_part, f"{name} batch {expected + 1} diverged"

@@ -281,16 +281,20 @@ class SpatioTemporalConstraintEngine:
                         )
 
             if teams and len(self.segments_by_id) > 1:
-                lal_segs = [
-                    s for s in self.segments_by_id if str(teams.get(s, "")).upper() == "LAL"
-                ]
-                min_segs = [
-                    s for s in self.segments_by_id if str(teams.get(s, "")).upper() == "MIN"
-                ]
-                for seg_l in lal_segs:
-                    for seg_m in min_segs:
-                        a, b = sorted((seg_l, seg_m))
-                        sem_edges[a, b] = CannotLinkConstraint(a, b, "cross_team_exclusion")
+                by_team: dict[str, list[str]] = {}
+                for s in sorted(self.segments_by_id):
+                    t = str(teams.get(s, "")).upper()
+                    if t not in {"", "UNKNOWN", "NONE"}:
+                        by_team.setdefault(t, []).append(s)
+                team_keys = sorted(by_team)
+                for idx_a in range(len(team_keys)):
+                    segs_a = by_team[team_keys[idx_a]]
+                    for idx_b in range(idx_a + 1, len(team_keys)):
+                        segs_b = by_team[team_keys[idx_b]]
+                        for seg_l in segs_a:
+                            for seg_m in segs_b:
+                                a, b = sorted((seg_l, seg_m))
+                                sem_edges[a, b] = CannotLinkConstraint(a, b, "cross_team_exclusion")
         return sem_edges
 
     def with_roles_and_teams(
@@ -419,10 +423,11 @@ class SpatioTemporalConstraintEngine:
                     t_end = trans.end_frame
                     left_segs = [s for s in track_segs if s.end_frame <= t_start]
                     right_segs = [s for s in track_segs if s.start_frame >= t_end]
-                    for l_seg in left_segs:
-                        for r_seg in right_segs:
-                            a, b = sorted((l_seg.segment_id, r_seg.segment_id))
-                            edges[a, b] = CannotLinkConstraint(a, b, "transition_split_exclusion")
+                    if left_segs and right_segs:
+                        l_seg = max(left_segs, key=lambda s: s.end_frame)
+                        r_seg = min(right_segs, key=lambda s: s.start_frame)
+                        a, b = sorted((l_seg.segment_id, r_seg.segment_id))
+                        edges[a, b] = CannotLinkConstraint(a, b, "transition_split_exclusion")
 
         self._base_edges = dict(edges)
         sem = self._semantic_edges(self.roles, self.teams)

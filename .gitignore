@@ -9,6 +9,9 @@ htmlcov/
 var/**
 !var/.gitkeep
 models/EBQwen2.5-VL-3B/
+models/model.pth.tar-*
+models/parseq-*.pt
+models/parseq_*.pt
 config.local.toml
 .env
 .env.*

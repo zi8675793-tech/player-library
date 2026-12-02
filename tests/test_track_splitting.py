@@ -120,3 +120,29 @@ def test_split_track_observations():
     assert [r["frame_idx"] for r in transition] == list(range(210, 350, 10))
     flat = sorted(r["frame_idx"] for sub in subs for r in sub)
     assert flat == list(range(0, 600, 10))
+
+
+def test_attach_side_semantics_reads_role_per_side(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.features import split as split_module
+
+    calls = []
+
+    def fake_role(crop):
+        calls.append(int(crop[0, 0, 0]))
+        return SimpleNamespace(role="player", confidence=0.8)
+
+    monkeypatch.setattr(split_module, "classify_role_from_crop", fake_role)
+    cp = ChangePoint(0, 30, 10, 20, 0.5, 0.5, 0.5, 0.5, 0.5, reason="appearance")
+    crops = [
+        (5, _make_dummy_crop((10, 10, 10)), 0.9),
+        (25, _make_dummy_crop((200, 200, 200)), 0.9),
+    ]
+    out = split_module._attach_side_semantics([cp], crops)
+    assert len(out) == 1
+    assert out[0].left_role == "player"
+    assert out[0].right_role == "player"
+    assert out[0].left_role_confidence == 0.8
+    assert out[0].right_role_confidence == 0.8
+    assert len(calls) == 2

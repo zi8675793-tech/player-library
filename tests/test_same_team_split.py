@@ -232,3 +232,98 @@ def test_detection_is_deterministic():
     first = detect_track_change_points(crops, **kwargs)
     second = detect_track_change_points(list(reversed(crops)), **kwargs)
     assert first == second
+
+
+def test_same_confirmed_ocr_guards_pose_split_and_adjacent_transition_exclusion(tmp_path):
+    # Two confirmed "27" OCR votes on left and two on right block saturation-only split.
+    crops = [
+        (f * 40, _crop(27 if k in (1, 3, 14, 16) else 255, regime=0 if k < 10 else 1, seed=k), 0.9)
+        for k, f in enumerate(range(20))
+    ]
+    cps = detect_track_change_points(
+        crops,
+        min_track_duration=300,
+        min_subsegment_duration=120,
+        appearance_extractor=_appearance(),
+        jersey_extractor=_MarkerOCR(),
+    )
+    assert cps == []
+
+    # 3-way split [segA -> trans1 -> segB -> trans2 -> segC]: adjacent pairs conflict, segA <-> segC stays clear.
+    from app.features.dual_stream import TrackletSegment, TrackObservation
+    from app.identity.constraints import SpatioTemporalConstraintEngine
+
+    def _seg(start_f: int, end_f: int) -> TrackletSegment:
+        obs = tuple(
+            TrackObservation("7", 1, f, f / 60.0, (10.0, 10.0, 50.0, 100.0), 0.9, None)
+            for f in range(start_f, end_f + 1)
+        )
+        return TrackletSegment(
+            f"7_1_{start_f}", "7", 1, start_f, end_f, start_f / 60.0, end_f / 60.0, len(obs), obs
+        )
+
+    s_a, s_t1, s_b, s_t2, s_c = _seg(0, 9), _seg(10, 12), _seg(13, 22), _seg(23, 25), _seg(26, 35)
+    eng = SpatioTemporalConstraintEngine(
+        segments=[s_a, s_t1, s_b, s_t2, s_c],
+        transition_segments={s_t1.segment_id, s_t2.segment_id},
+    )
+    assert eng.pair_relation(s_a.segment_id, s_b.segment_id) == "conflict"
+    assert eng.pair_relation(s_b.segment_id, s_c.segment_id) == "conflict"
+    assert eng.pair_relation(s_a.segment_id, s_c.segment_id) == "clear"
+
+    # Wide transition (>16 frames) narrows down via _refine_wide_transitions.
+    import cv2
+
+    import run_real_batches as pipeline
+    from app.features.split import ChangePoint
+
+    vid_path = tmp_path / "7.mp4"
+    writer = cv2.VideoWriter(str(vid_path), cv2.VideoWriter_fourcc(*"mp4v"), 60.0, (160, 160))
+    rng = np.random.default_rng(5)
+    noise = rng.integers(0, 30, (160, 160, 3), dtype=np.int16)
+    f_left = np.clip(np.full((160, 160, 3), (80, 95, 65), dtype=np.int16) + noise, 0, 255).astype(
+        np.uint8
+    )
+    f_left[0, 1, :] = 0
+    f_right = np.clip(
+        np.full((160, 160, 3), (20, 210, 240), dtype=np.int16) + noise, 0, 255
+    ).astype(np.uint8)
+    f_right[0, 1, :] = 1
+    for f in range(120):
+        frame = (f_left if f < 60 else f_right).copy()
+        writer.write(frame)
+    writer.release()
+
+    def _color_encoder(rgb):
+        v = np.zeros(512, dtype=np.float32)
+        v[0 if float(np.mean(rgb[:, :, 0])) > float(np.mean(rgb[:, :, 2])) else 1] = 1.0
+        return v
+
+    app_vid = AppearanceExtractor(encoder=_color_encoder, model_name="test-vid-color")
+    rows = [
+        {
+            "frame_idx": f,
+            "timestamp_s": f / 60.0,
+            "bbox_xyxy": [10.0, 10.0, 100.0, 150.0],
+            "det_score": 0.9,
+        }
+        for f in range(120)
+    ]
+    all_cands = {
+        1: [
+            (0.9, 10, f_left.copy(), [10.0, 10.0, 100.0, 150.0], 0),
+            (0.9, 110, f_right.copy(), [10.0, 10.0, 100.0, 150.0], 9),
+        ]
+    }
+    cps_map = {1: [ChangePoint(10, 110, 10, 110, 1.0, 0.0, 0.0, 1.0, 1.0)]}
+    pipeline._refine_wide_transitions(
+        vid_path,
+        {1: rows},
+        cps_map,
+        all_cands,
+        appearance_extractor=app_vid,
+        jersey_extractor=None,
+    )
+    refined = cps_map[1][0]
+    assert refined.transition_end - refined.transition_start <= 16
+    assert refined.transition_start <= 60 <= refined.transition_end

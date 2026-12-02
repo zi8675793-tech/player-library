@@ -189,3 +189,321 @@ def test_load_clip_stitches_short_track_runs_ocr_recheck_and_ingests(tmp_path: P
     feat1 = dual.extract(seg1)
     assert feat1.jersey is not None
     assert feat1.jersey.number == 10
+
+
+def test_recover_short_overlaps_duplicate_bystander_standalone_and_post_canonical(
+    tmp_path: Path, monkeypatch
+):
+    from app.features.appearance import AppearanceEmbedding
+    from app.features.dual_stream import DualStreamFeature, TrackletSegment, TrackObservation
+    from app.identity.matching import (
+        IncrementalMatcher,
+        PlayerProfile,
+        PlayerPrototype,
+    )
+    from app.storage.database import connect, transaction
+    from app.storage.dual_stream import (
+        put_dual_stream_evidence,
+        put_dual_stream_plan,
+        read_dual_stream_snapshot,
+    )
+    from app.storage.repositories import Repository
+    from app.workflows.incremental import (
+        DecisionOutcome,
+        IncrementalDecision,
+        IncrementalPlan,
+        assign_post_canonical_short_queries,
+    )
+
+    clip = "98"
+    fps = 60.0
+    frame_count = 45
+    width, height = 360, 240
+
+    inputs_dir = tmp_path / "inputs"
+    (inputs_dir / "track" / clip).mkdir(parents=True)
+    (inputs_dir / "video").mkdir(parents=True)
+    run_dir = tmp_path / "run"
+    crops_dir = run_dir / "crops"
+    run_dir.mkdir()
+    crops_dir.mkdir()
+
+    video_path = inputs_dir / "video" / f"{clip}.mp4"
+    writer = cv2.VideoWriter(str(video_path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (width, height))
+    rng = np.random.default_rng(11)
+    # Left strip (x<170) = yellow LAL textured, right strip (x>=170) = navy MIN textured
+    base = rng.integers(-55, 56, (height, width, 3), dtype=np.int16)
+    canvas = np.zeros((height, width, 3), dtype=np.int16)
+    canvas[:, :170] = (45, 165, 195)
+    canvas[:, 170:] = (140, 75, 55)
+    frame_img = np.clip(canvas + base, 0, 255).astype(np.uint8)
+    for _ in range(frame_count):
+        writer.write(frame_img)
+    writer.release()
+
+    # Track 1 (LAL player left): frames 0..14 and 36..44 (21-frame gap)
+    rows = [_row(1, f, (20.0, 20.0, 100.0, 190.0), fps=fps, video_id=clip) for f in range(15)]
+    rows += [_row(1, f, (20.0, 20.0, 100.0, 190.0), fps=fps, video_id=clip) for f in range(36, 45)]
+    # Track 9 (MIN bystander right/center): overlaps short Track 3 around frame 20
+    rows += [
+        _row(9, f, (190.0, 20.0, 270.0, 190.0), fps=fps, video_id=clip) for f in range(frame_count)
+    ]
+    # Short track 2 (duplicate of Track 1 at frame 5, high IoU, same appearance)
+    rows.append(_row(2, 5, (23.0, 22.0, 103.0, 192.0), fps=fps, video_id=clip))
+    # Short track 3 (kinematic continuation of Track 1 inside 21-frame gap at f=20, with bystander long track 10 at IoU ~ 0.29)
+    rows.append(_row(3, 20, (21.0, 20.0, 101.0, 190.0), fps=fps, video_id=clip))
+    rows += [_row(10, f, (65.0, 20.0, 145.0, 190.0), fps=fps, video_id=clip) for f in range(16, 24)]
+    # Short track 4 (standalone 1-frame right side MIN crop at f=4, outside Track 9 bbox)
+    rows.append(_row(4, 4, (280.0, 20.0, 345.0, 190.0), fps=fps, video_id=clip))
+
+    (inputs_dir / "track" / clip / "tracks.jsonl").write_text(
+        "\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8"
+    )
+    (inputs_dir / "track" / clip / "video_meta.json").write_text(
+        json.dumps({"fps": fps, "frame_count": frame_count, "width": width, "height": height}),
+        encoding="utf-8",
+    )
+
+    def _side_enc(rgb: np.ndarray) -> np.ndarray:
+        v = np.zeros(512, dtype=np.float32)
+        if float(np.mean(rgb[:, :, 0])) > float(np.mean(rgb[:, :, 2])):
+            v[0] = 1.0  # yellowish/warm -> axis 0
+        else:
+            v[1] = 1.0  # blueish/cool -> axis 1
+        return v
+
+    ocr = JerseyNumberExtractor(reader=_ScriptedOCRReader({}))
+    app_ext = AppearanceExtractor(encoder=_side_enc, model_name="unit-test-recover-v1")
+    monkeypatch.setattr(pipeline, "INPUT", inputs_dir)
+    segments, manifest = pipeline.load_clip(
+        clip,
+        run_dir,
+        crops_dir,
+        appearance_extractor=app_ext,
+        jersey_extractor=ocr,
+        recover_short_overlaps=True,
+    )
+
+    stitched_by_sid = {e["short_track_id"]: e for e in manifest["stitched_short_tracks"]}
+    assert stitched_by_sid[2]["stitch_mode"] == "duplicate"
+    assert stitched_by_sid[2]["target_track_id"] == 1
+    assert stitched_by_sid[3]["stitch_mode"] == "kinematic"
+    assert stitched_by_sid[3]["target_track_id"] == 1
+    assert 4 in manifest["standalone_short_tracks"]
+    seg1 = next(s for s in segments if s.local_track_id == 1)
+    assert seg1.observation_count == 25  # 24 base + 1 kinematic (Track 2 duplicate NOT merged)
+    seg4 = next(s for s in segments if s.local_track_id == 4)
+    assert seg4.observation_count == 1
+
+    # Verify assign_post_canonical_short_queries resolves 1-frame query cleanly without mutating prototypes.
+    v_min = np.zeros(512, dtype=np.float32)
+    v_min[1] = 1.0
+    db = connect(run_dir / "test-short-post.sqlite3")
+    try:
+        s1_a = TrackletSegment(
+            "1_1_0",
+            "1",
+            1,
+            0,
+            10,
+            0.0,
+            10 / 60.0,
+            11,
+            tuple(
+                TrackObservation("1", 1, f, f / 60.0, (10.0, 10.0, 50.0, 100.0), 0.9, None)
+                for f in range(11)
+            ),
+        )
+        s2_a = TrackletSegment(
+            "2_1_0",
+            "2",
+            1,
+            0,
+            10,
+            0.0,
+            10 / 60.0,
+            11,
+            tuple(
+                TrackObservation("2", 1, f, f / 60.0, (10.0, 10.0, 50.0, 100.0), 0.9, None)
+                for f in range(11)
+            ),
+        )
+        from app.features.jersey_number import JerseyNumberPrediction
+
+        f1 = DualStreamFeature(
+            "1_1_0",
+            JerseyNumberPrediction(10, 0.95, True, {10: 1.9}, "10"),
+            AppearanceEmbedding(v_min, 0.9, "unit-test-recover-v1"),
+        )
+        f2 = DualStreamFeature(
+            "2_1_0",
+            JerseyNumberPrediction(10, 0.95, True, {10: 1.9}, "10"),
+            AppearanceEmbedding(v_min, 0.9, "unit-test-recover-v1"),
+        )
+        q4 = DualStreamFeature(
+            seg4.segment_id,
+            JerseyNumberPrediction(None, 0.0, False, {}),
+            AppearanceEmbedding(v_min, 0.85, "unit-test-recover-v1"),
+        )
+        prof = PlayerProfile(
+            "p10",
+            "10号",
+            10,
+            (
+                PlayerPrototype("pr1", "p10", "generic", f1, 0.95, 1),
+                PlayerPrototype("pr2", "p10", "generic", f2, 0.95, 1),
+            ),
+            "active",
+            1,
+        )
+        with transaction(db):
+            Repository(db).ensure_match("m1")
+            put_dual_stream_evidence(
+                db,
+                "m1",
+                [s1_a, s2_a, seg4],
+                [f1, f2, q4],
+                {s.segment_id: f"h_{idx}" for idx, s in enumerate((s1_a, s2_a, seg4))},
+            )
+            plan0 = IncrementalPlan(
+                "init",
+                0,
+                1,
+                (
+                    IncrementalDecision(
+                        "1_1_0", DecisionOutcome.MATCHED_EXISTING, "p10", 0.0, 1.0, {}
+                    ),
+                    IncrementalDecision(
+                        "2_1_0", DecisionOutcome.MATCHED_EXISTING, "p10", 0.0, 1.0, {}
+                    ),
+                    IncrementalDecision(
+                        seg4.segment_id, DecisionOutcome.INSUFFICIENT, None, 1.0, 0.0, {}
+                    ),
+                ),
+                (prof,),
+                prof.prototypes,
+                (seg4.segment_id,),
+            )
+            put_dual_stream_plan(db, "m1", plan0, players=(prof,))
+            Repository(db).advance_revision("m1", 0, actor="automatic", reason="init", changes={})
+
+        matcher = IncrementalMatcher(
+            roles={"1_1_0": "player", "2_1_0": "player", seg4.segment_id: "player"},
+            teams={"1_1_0": "MIN", "2_1_0": "MIN", seg4.segment_id: "MIN"},
+        )
+        res = assign_post_canonical_short_queries(db, match_id="m1", matcher=matcher)
+        assert res.data["changed"] is True
+        assert res.data["assigned"] == 1
+        snap = read_dual_stream_snapshot(db, "m1")
+        assert snap.assignments[seg4.segment_id] == "p10"
+        assert len(snap.players[0].prototypes) == 2
+    finally:
+        db.close()
+
+
+def test_post_l1a_stitch_merges_compatible_standalone_short(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.features.dual_stream import TrackletSegment, TrackObservation
+
+    def _segment(segment_id: str, track_id: int, frames: range) -> TrackletSegment:
+        observations = tuple(
+            TrackObservation("1", track_id, frame, frame / 60.0, (0.0, 0.0, 10.0, 20.0), 0.9)
+            for frame in frames
+        )
+        return TrackletSegment(
+            segment_id=segment_id,
+            video_id="1",
+            local_track_id=track_id,
+            start_frame=observations[0].frame_idx,
+            end_frame=observations[-1].frame_idx,
+            start_time_s=observations[0].timestamp_s,
+            end_time_s=observations[-1].timestamp_s,
+            observation_count=len(observations),
+            observations=observations,
+        )
+
+    def _sem(role: str, team: str) -> SimpleNamespace:
+        return SimpleNamespace(role=role, team=team)
+
+    monkeypatch.setattr(
+        pipeline,
+        "classify_segment_semantics",
+        lambda records, model: _sem("player", "TEAM_A" if records else "unknown"),
+    )
+    target = _segment("1_1_0", 1, range(0, 10))
+    short = _segment("1_2_5", 2, range(5, 6))
+    candidate = SimpleNamespace(
+        short_track_id=2,
+        target_track_id=1,
+        gap_frames=0,
+        extrap_norm_err=0.0,
+        same_frame_iou=0.1,
+        reference_frame_idx=5,
+    )
+    segments, standalone, ledger = pipeline._post_l1a_stitch_standalone(
+        clip="1",
+        segments=[target, short],
+        segment_semantics={"1_1_0": [{"role": "player"}], "1_2_5": [{"role": "player"}]},
+        standalone_short_ids=[2],
+        candidates=[candidate],
+        team_model=object(),
+    )
+    assert [segment.segment_id for segment in segments] == ["1_1_0"]
+    assert standalone == []
+    assert ledger[0]["outcome"] == "accepted"
+    assert segments[0].observation_count == 10
+
+
+def test_post_l1a_stitch_rejects_backward_merge_that_changes_segment_id(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.features.dual_stream import TrackletSegment, TrackObservation
+
+    def _segment(segment_id: str, track_id: int, frames: range) -> TrackletSegment:
+        observations = tuple(
+            TrackObservation("1", track_id, frame, frame / 60.0, (0.0, 0.0, 10.0, 20.0), 0.9)
+            for frame in frames
+        )
+        return TrackletSegment(
+            segment_id=segment_id,
+            video_id="1",
+            local_track_id=track_id,
+            start_frame=observations[0].frame_idx,
+            end_frame=observations[-1].frame_idx,
+            start_time_s=observations[0].timestamp_s,
+            end_time_s=observations[-1].timestamp_s,
+            observation_count=len(observations),
+            observations=observations,
+        )
+
+    def _sem(role: str, team: str) -> SimpleNamespace:
+        return SimpleNamespace(role=role, team=team)
+
+    monkeypatch.setattr(
+        pipeline,
+        "classify_segment_semantics",
+        lambda records, model: _sem("player", "TEAM_A" if records else "unknown"),
+    )
+    target = _segment("1_1_10", 1, range(10, 16))
+    short = _segment("1_2_5", 2, range(5, 6))
+    candidate = SimpleNamespace(
+        short_track_id=2,
+        target_track_id=1,
+        gap_frames=4,
+        extrap_norm_err=0.0,
+        same_frame_iou=0.1,
+        reference_frame_idx=5,
+    )
+    segments, standalone, ledger = pipeline._post_l1a_stitch_standalone(
+        clip="1",
+        segments=[target, short],
+        segment_semantics={"1_1_10": [{"role": "player"}], "1_2_5": [{"role": "player"}]},
+        standalone_short_ids=[2],
+        candidates=[candidate],
+        team_model=object(),
+    )
+    assert [segment.segment_id for segment in segments] == ["1_1_10", "1_2_5"]
+    assert standalone == [2]
+    assert ledger[0]["outcome"] == "rejected"
+    assert ledger[0]["rule"] == "backward_merge_changes_segment_id"

@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "model_id": "GabrieleGiudici/EBQwen2.5-VL-3B",
+  "revision": "c6a93cbb325f9d20236f85bcaba7827a2808443e",
+  "roi_mode": "native",
+  "created": "2026-11-29",
+  "fit_data": "E-BARD val tracklet torso crops: 716 labelled frames for fitting, 179 unlabelled negatives for admission checks; external: 300 synthetic numeric renders and 500 synthetic negatives. 5-fold sequence-grouped CV.",
+  "kind": "platt_per_length",
+  "params": {
+    "1": [
+      1.2164618340025297,
+      -0.37353035683441177
+    ],
+    "2": [
+      1.4432008217186536,
+      0.5412395297726573
+    ]
+  },
+  "gates": {
+    "frame_probability": 0.9,
+    "track_probability": 0.9,
+    "min_support_frames": 3
+  },
+  "evidence": {
+    "cv": {
+      "brier": 0.08646110692867782,
+      "ece": 0.030363794575015
+    },
+    "frame_gate_0.90": {
+      "fit_coverage": 0.1941,
+      "fit_precision": 0.9568,
+      "fit_neg_admission": 0.0168,
+      "ext_coverage": 0.7867,
+      "ext_precision": 0.9915,
+      "ext_neg_admission": 0.094
+    },
+    "track_gate_0.90_0.90": {
+      "tau_frame": 0.9,
+      "tau_track": 0.9,
+      "coverage": 0.2,
+      "precision": 1.0,
+      "confirmed": 24
+    },
+    "raw_track_baseline_0.85_0.90": {
+      "tau_frame": 0.85,
+      "tau_track": 0.9,
+      "coverage": 0.1333,
+      "precision": 0.9375,
+      "confirmed": 16
+    },
+    "counts": {
+      "fit_labelled": 716,
+      "fit_negatives": 179,
+      "ext_labelled": 300,
+      "ext_negatives": 500
+    }
+  }
+}

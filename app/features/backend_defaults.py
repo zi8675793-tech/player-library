@@ -9,7 +9,9 @@ DEFAULT_OCR_BACKEND = "ebqwen"
 
 def add_feature_backend_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
-        "--appearance-backend", choices=("osnet", "vit"), default=DEFAULT_APPEARANCE_BACKEND
+        "--appearance-backend",
+        choices=("osnet", "vit", "vit512"),
+        default=DEFAULT_APPEARANCE_BACKEND,
     )
     parser.add_argument("--weights-path", type=Path, default=None)
     parser.add_argument(

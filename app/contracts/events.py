@@ -5,9 +5,10 @@ an event may arrive before its clips, tracks, or identity segments are registere
 """
 
 from enum import StrEnum
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
+from typing_extensions import Self  # noqa: UP035
 
 from app.contracts.common import (
     ContractModel,

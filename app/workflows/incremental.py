@@ -10,7 +10,7 @@ import hashlib
 import json
 import math
 import sqlite3
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, replace
 from pathlib import Path
@@ -21,6 +21,7 @@ from app.contracts.api import SuccessResponse, UpdateRequest
 from app.contracts.evidence import EvidenceBatch, InlineFeature
 from app.contracts.segmentation import SegmentationReport
 from app.features.dual_stream import DualStreamExtractor, TrackletSegment
+from app.features.run_profile import canonical_profile
 from app.identity.constraints import SpatioTemporalConstraintEngine
 from app.identity.fingerprints import evidence_fingerprint
 from app.identity.incremental import plan_incremental_identities
@@ -30,6 +31,7 @@ from app.identity.matching import (
     IncrementalMatcher,
     IncrementalPlan,
     PlayerProfile,
+    _has_blocking_stray_votes,
     _has_conflicting_numbers,
     _has_matching_ocr,
     _is_digit_compatible,
@@ -37,6 +39,7 @@ from app.identity.matching import (
     _profile_role_and_team,
     observed_numbers,
     recompute_canonical,
+    select_canonical_prototypes,
 )
 from app.settings import Settings
 from app.storage.database import transaction
@@ -1113,7 +1116,16 @@ def _dual_stream_reassess(snapshot, primary, segments, features, matcher, base_e
 
             candidates = sorted(
                 (sid for sid in assigned_sids if _is_clean_dyn(sid)),
-                key=lambda sid: (-features[sid].appearance.quality_score, sid),
+                key=lambda sid: (
+                    0
+                    if (
+                        player.confirmed_jersey_number is not None
+                        and _jersey(features[sid]) == player.confirmed_jersey_number
+                    )
+                    else 1,
+                    -features[sid].appearance.quality_score,
+                    sid,
+                ),
             )
             for sid in candidates[:available]:
                 key = (pid, sid)
@@ -1431,7 +1443,11 @@ def update_dual_stream(
         input_hashes, fingerprint = _dual_stream_input(ordered, extractor)
         repo.ensure_match(match_id)
         snapshot = read_dual_stream_snapshot(connection, match_id)
-        matcher = matcher if matcher is not None else IncrementalMatcher()
+        matcher = (
+            matcher
+            if matcher is not None
+            else IncrementalMatcher(**canonical_profile().matcher_kwargs())
+        )
         matcher.transition_segments.update(snapshot.transition_segments)
         matcher.roles = {**snapshot.roles, **matcher.roles}
         matcher.teams = {**snapshot.teams, **matcher.teams}
@@ -1631,18 +1647,13 @@ def reconcile_canonical_revision(
             )
         if matcher is None:
             cfg = snapshot.matcher_config or {}
+            kwargs = canonical_profile().matcher_kwargs()
+            kwargs.update({k: cfg[k] for k in kwargs if k in cfg})
             matcher = IncrementalMatcher(
-                distance_threshold=cfg.get("distance_threshold", 0.25),
-                competitive_margin=cfg.get("competitive_margin", 0.04),
-                min_quality=cfg.get("min_quality", 0.5),
-                min_prototype_weight=cfg.get("min_prototype_weight", 0.1),
-                max_prototypes=cfg.get("max_prototypes", 12),
-                high_confidence_distance=cfg.get("high_confidence_distance", 0.18),
-                high_confidence_margin=cfg.get("high_confidence_margin", 0.0005),
+                **kwargs,
                 transition_segments=snapshot.transition_segments,
                 roles=snapshot.roles,
                 teams=snapshot.teams,
-                require_dual_witness=cfg.get("require_dual_witness", True),
             )
         else:
             matcher.transition_segments.update(snapshot.transition_segments)
@@ -1784,30 +1795,30 @@ def reconcile_canonical_revision(
             for p in snapshot.players
             for proto in p.prototypes
         }
+        reconcile_player_to_segs: dict[str, list[str]] = defaultdict(list)
+        for sid, owner in assignments.items():
+            reconcile_player_to_segs[owner].append(sid)
         for pid, player in list(gallery.items()):
             assigned_sids = by_assigned[pid]
             if not assigned_sids:
                 gallery[pid] = replace(player, prototypes=())
                 continue
-            ranked = sorted(
+            protos = select_canonical_prototypes(
+                player,
                 assigned_sids,
-                key=lambda sid: (-features[sid].appearance.quality_score, sid),
-            )
-            chosen = []
-            used_videos = set()
-            for sid in ranked:
-                v = base_engine.segments_by_id[sid].video_id
-                if v not in used_videos and len(chosen) < matcher.max_prototypes:
-                    chosen.append(sid)
-                    used_videos.add(v)
-            for sid in ranked:
-                if sid not in chosen and len(chosen) < matcher.max_prototypes:
-                    chosen.append(sid)
-            protos = tuple(
-                existing_proto_map[(pid, sid)]
-                if (pid, sid) in existing_proto_map
-                else matcher._prototype(pid, features[sid], rev + 1)
-                for sid in chosen
+                features,
+                max_prototypes=matcher.max_prototypes,
+                min_quality=matcher.min_quality,
+                min_prototype_weight=matcher.min_prototype_weight,
+                transition_segments=matcher.transition_segments,
+                segments_by_id=base_engine.segments_by_id,
+                all_roles=matcher.roles,
+                all_teams=matcher.teams,
+                assignments=assignments,
+                player_to_segments=reconcile_player_to_segs,
+                prototype_factory=matcher._prototype,
+                revision=rev + 1,
+                existing_proto_map=existing_proto_map,
             )
             gallery[pid] = replace(player, prototypes=protos)
 
@@ -1872,3 +1883,315 @@ def reconcile_canonical_revision(
             changes={"batch_id": "canonical-convergence", **summary},
         )
         return SuccessResponse(data=data, revision=plan.to_revision)
+
+
+def assign_post_canonical_short_queries(
+    connection: sqlite3.Connection,
+    *,
+    match_id: str,
+    matcher: IncrementalMatcher | None = None,
+    actor: str = "automatic",
+    max_observation_count: int | None = None,
+    max_passes: int = 2,
+) -> SuccessResponse[dict]:
+    """Read-only post-canonical query assignment for deferred segments after prototype convergence.
+
+    Never creates new identities, never modifies prototypes, and strictly enforces
+    team, role, same-clip spatio-temporal cannot-link, dual-witness, and distance/margin gates.
+    """
+    from app.evaluation.guard import assert_inference_isolation
+
+    assert_inference_isolation("assign_post_canonical_short_queries")
+    with transaction(connection):
+        repo = Repository(connection)
+        snapshot = read_dual_stream_snapshot(connection, match_id)
+        rev = snapshot.revision
+        if not snapshot.segments or not snapshot.players:
+            return SuccessResponse(
+                data={"changed": False, "assigned": 0, "reason": "nothing_to_assign"},
+                revision=rev,
+            )
+        if matcher is None:
+            cfg = snapshot.matcher_config or {}
+            kwargs = canonical_profile().matcher_kwargs()
+            kwargs.update({k: cfg[k] for k in kwargs if k in cfg})
+            matcher = IncrementalMatcher(
+                **kwargs,
+                transition_segments=snapshot.transition_segments,
+                roles=snapshot.roles,
+                teams=snapshot.teams,
+            )
+        else:
+            matcher.transition_segments.update(snapshot.transition_segments)
+            matcher.roles = {**snapshot.roles, **matcher.roles}
+            matcher.teams = {**snapshot.teams, **matcher.teams}
+
+        segments = snapshot.segments
+        features = snapshot.features
+        total_known_videos = len({seg.video_id for seg in segments})
+        min_ocr_vids = 2
+
+        unit_vecs: dict[str, np.ndarray] = {}
+        for fsid, feat in features.items():
+            arr = np.asarray(feat.appearance.vector, dtype=np.float32)
+            norm = float(np.linalg.norm(arr))
+            unit_vecs[fsid] = (arr / norm) if norm > 0 else arr
+
+        decisions = dict(snapshot.decisions)
+        assignments = dict(snapshot.assignments)
+        newly_assigned = 0
+
+        for sweep_pass in range(max(1, int(max_passes))):
+            base_engine = SpatioTemporalConstraintEngine(
+                segments=segments,
+                player_assignments=assignments,
+                roles=matcher.roles,
+                teams=matcher.teams,
+                transition_segments=matcher.transition_segments,
+            )
+            edge_set = getattr(base_engine, "_segment_edges", None)
+            exemplar_bank = matcher._build_exemplar_bank(
+                snapshot.players,
+                base_engine,
+                features,
+                matcher.transition_segments,
+                matcher.roles,
+                matcher.teams,
+                assignments,
+                unit_vecs=unit_vecs,
+            )
+            profile_rt = {
+                p.player_id: _profile_role_and_team(
+                    p, assignments, base_engine, matcher.roles, matcher.teams
+                )
+                for p in snapshot.players
+            }
+            profile_seg_counts = Counter(assignments.values())
+            assigned_by_pv: dict[tuple[str, str], list[str]] = defaultdict(list)
+            for asid, owner in assignments.items():
+                aseg = base_engine.segments_by_id.get(asid)
+                if aseg is not None:
+                    assigned_by_pv[(owner, aseg.video_id)].append(asid)
+
+            candidates = [
+                seg
+                for seg in segments
+                if seg.segment_id not in assignments
+                and seg.segment_id not in matcher.transition_segments
+                and (max_observation_count is None or seg.observation_count < max_observation_count)
+            ]
+            candidates.sort(
+                key=lambda seg: (
+                    -seg.observation_count,
+                    -features[seg.segment_id].appearance.quality_score,
+                    seg.segment_id,
+                )
+            )
+            pass_added = 0
+            for seg in candidates:
+                sid = seg.segment_id
+                q = features[sid]
+                if q.appearance.quality_score < matcher.min_quality:
+                    continue
+                q_role = str(matcher.roles.get(sid, "unknown_role")).lower()
+                q_team = str(matcher.teams.get(sid, "unknown")).upper()
+                if q_role not in {"player", "referee"}:
+                    continue
+                if q_role == "player" and q_team in {"", "NONE"}:
+                    continue
+
+                q_conf_num = _jersey(q)
+                weak_ocr = (
+                    q.jersey.number
+                    if (
+                        q.jersey is not None
+                        and q.jersey.number is not None
+                        and q.jersey.confidence >= 0.85
+                    )
+                    else None
+                )
+                eff_ocr = q_conf_num if q_conf_num is not None else weak_ocr
+
+                scored: list[tuple[float, str, PlayerProfile]] = []
+                for player in snapshot.players:
+                    pid = player.player_id
+                    if any(
+                        base_engine.pair_relation(sid, osid) != "clear"
+                        for osid in assigned_by_pv[(pid, seg.video_id)]
+                    ):
+                        continue
+                    dist, reason = matcher._player_score(
+                        q,
+                        player,
+                        base_engine,
+                        features,
+                        roles=matcher.roles,
+                        teams=matcher.teams,
+                        bank_entry=exemplar_bank.get(pid),
+                        edge_set=edge_set,
+                        unit_vecs=unit_vecs,
+                    )
+                    if reason is None and math.isfinite(dist):
+                        scored.append((dist, pid, player))
+
+                if not scored:
+                    continue
+                scored.sort(key=lambda item: (item[0], item[1]))
+                best_dist, best_pid, best_player = scored[0]
+                rival_dists = [
+                    d
+                    for d, r_pid, r_player in scored[1:]
+                    if not (
+                        r_player.confirmed_jersey_number is None and profile_seg_counts[r_pid] <= 3
+                    )
+                ]
+                second_dist = min(rival_dists) if rival_dists else math.inf
+
+                if best_player.confirmed_jersey_number is None:
+                    continue
+                if len(exemplar_bank.get(best_pid, {}).get("ocr_anchor_vids", ())) < min_ocr_vids:
+                    continue
+                p_role, p_team = profile_rt[best_pid]
+                if p_role != q_role:
+                    continue
+                is_unknown_team_player = q_role == "player" and q_team == "UNKNOWN"
+                if is_unknown_team_player:
+                    if profile_seg_counts[best_pid] < 5:
+                        continue
+                elif q_role == "player" and p_team != q_team:
+                    continue
+                if eff_ocr is not None and eff_ocr != best_player.confirmed_jersey_number:
+                    continue
+                if _has_blocking_stray_votes(q, best_player.confirmed_jersey_number):
+                    continue
+
+                has_conf_match = (
+                    q_conf_num is not None and q_conf_num == best_player.confirmed_jersey_number
+                )
+                has_reliable_unknown_ocr = has_conf_match or (
+                    q.jersey is not None
+                    and q.jersey.votes
+                    and float(q.jersey.votes.get(best_player.confirmed_jersey_number, 0.0)) >= 2.0
+                )
+                if is_unknown_team_player and not has_reliable_unknown_ocr:
+                    if q.appearance.quality_score < 0.70:
+                        continue
+                    witness_thresh = 0.11
+                else:
+                    witness_thresh = (
+                        0.24 if has_conf_match else (0.14 if is_unknown_team_player else 0.18)
+                    )
+                witness_diag = matcher._evaluate_dual_witness(
+                    q,
+                    best_player,
+                    base_engine,
+                    matcher.transition_segments,
+                    matcher.roles,
+                    matcher.teams,
+                    witness_distance_threshold=witness_thresh,
+                    bank_entry=exemplar_bank.get(best_pid),
+                    edge_set=edge_set,
+                    total_known_videos=total_known_videos,
+                )
+                if (
+                    not witness_diag["dual_witness_satisfied"]
+                    or not witness_diag["credible_anchor_found"]
+                ):
+                    continue
+                if is_unknown_team_player and not has_reliable_unknown_ocr:
+                    if (
+                        witness_diag.get("credible_anchor_sources_count", 0) < 2
+                        or len(witness_diag.get("witnesses", ())) < 3
+                    ):
+                        continue
+
+                max_dist = (
+                    0.24
+                    if has_conf_match
+                    else (
+                        0.18
+                        if (is_unknown_team_player and has_reliable_unknown_ocr)
+                        else (0.11 if is_unknown_team_player else 0.18)
+                    )
+                )
+                req_margin = (
+                    0.03
+                    if has_conf_match
+                    else (
+                        0.06
+                        if (is_unknown_team_player and not has_reliable_unknown_ocr)
+                        else (
+                            0.05
+                            if is_unknown_team_player
+                            else (
+                                0.045
+                                if str(q_team).upper()
+                                in (
+                                    matcher.low_luminance_teams
+                                    if getattr(matcher, "low_luminance_teams", None) is not None
+                                    else {"MIN"}
+                                )
+                                else 0.040
+                            )
+                        )
+                    )
+                )
+                margin = max(0.0, second_dist - best_dist) if math.isfinite(second_dist) else 1.0
+                if best_dist > max_dist or (math.isfinite(second_dist) and margin < req_margin):
+                    continue
+
+                assignments[sid] = best_pid
+                assigned_by_pv[(best_pid, seg.video_id)].append(sid)
+                decisions[sid] = IncrementalDecision(
+                    sid,
+                    DecisionOutcome.MATCHED_EXISTING,
+                    best_pid,
+                    float(best_dist),
+                    float(min(1.0, margin)),
+                    {
+                        "post_canonical_short_query": True,
+                        "sweep_pass": sweep_pass,
+                        "quality_score": round(float(q.appearance.quality_score), 4),
+                        "supporting_sources_count": witness_diag["supporting_sources_count"],
+                    },
+                )
+                newly_assigned += 1
+                pass_added += 1
+            if pass_added == 0:
+                break
+
+        if newly_assigned == 0:
+            return SuccessResponse(
+                data={"changed": False, "assigned": 0, "reason": "no_qualified_short_queries"},
+                revision=rev,
+            )
+
+        plan = IncrementalPlan(
+            "post-canonical-short-queries",
+            rev,
+            rev + 1,
+            tuple(decisions[sid] for sid in sorted(decisions)),
+            (),
+            tuple(p for pl in snapshot.players for p in pl.prototypes),
+            tuple(
+                d.segment_id
+                for d in decisions.values()
+                if d.outcome == DecisionOutcome.INSUFFICIENT
+            ),
+        )
+        put_dual_stream_plan(connection, match_id, plan, players=snapshot.players, matcher=matcher)
+        repo.advance_revision(
+            match_id,
+            rev,
+            actor=actor,
+            reason="post_canonical_short_query_assignment",
+            changes={"assigned_short_queries": newly_assigned},
+        )
+        return SuccessResponse(
+            data={
+                "changed": True,
+                "committed_revision": plan.to_revision,
+                "assigned": newly_assigned,
+            },
+            revision=plan.to_revision,
+        )

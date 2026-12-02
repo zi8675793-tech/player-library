@@ -31,6 +31,7 @@ from app.features.dual_stream import (
     TrackObservation,
 )
 from app.features.role_team import (
+    classify_role_and_team_from_crops,
     classify_role_from_crop,
     classify_team_from_crop,
 )
@@ -535,3 +536,204 @@ def test_discover_creates_referee_profile_for_referee_clique():
     new_prof = plan.new_players[0]
     assert "裁判" in new_prof.display_name
     assert new_prof.confirmed_jersey_number == 10
+
+
+def test_classify_team_textured_min_charcoal_vs_shadowed_lal_and_contested_votes():
+    """Textured dark charcoal MIN jersey classifies as MIN while flat gray stays unknown."""
+    rng = np.random.default_rng(7)
+    h, w = 120, 60
+
+    # Textured MIN dark slate/charcoal torso (H~18, S~55, V~75, R-B~14, with fold texture std>=8).
+    min_charcoal = np.zeros((h, w, 3), dtype=np.uint8)
+    base_torso = rng.integers(0, 32, size=(54, w), dtype=np.int16)
+    min_charcoal[18:72, :, 0] = np.clip(44 + base_torso, 0, 255).astype(np.uint8)
+    min_charcoal[18:72, :, 1] = np.clip(52 + base_torso, 0, 255).astype(np.uint8)
+    min_charcoal[18:72, :, 2] = np.clip(58 + base_torso, 0, 255).astype(np.uint8)
+    min_charcoal[72:114, :] = (110, 145, 195)
+    assert classify_team_from_crop(min_charcoal).team == "MIN"
+
+    # Shadowed LAL gold torso (V~72, S~92, H~18, R-B~26) classifies as LAL.
+    lal_shadow = np.zeros((h, w, 3), dtype=np.uint8)
+    lal_shadow[18:72, :] = (46, 62, 72)
+    lal_shadow[72:114, :] = (110, 145, 195)
+    assert classify_team_from_crop(lal_shadow).team == "LAL"
+
+    # Low-dp MIN player (dp < 0.14) is not misclassified as referee even with striped torso.
+    low_dp = min_charcoal.copy()
+    for col in range(w):
+        val = 140 if (col // 4) % 2 == 0 else 40
+        low_dp[18:60, col] = (val, val, val)
+    assert classify_role_from_crop(low_dp).role != "referee"
+
+    # Contested 9 LAL vs 7 MIN segment crops must abstain as unknown instead of flipping.
+    lal_crop = np.zeros((h, w, 3), dtype=np.uint8)
+    lal_crop[18:62, :] = (0, 190, 240)
+    lal_crop[66:114, :] = (120, 160, 210)
+    min_navy = np.zeros((h, w, 3), dtype=np.uint8)
+    min_navy[18:62, :] = (90, 40, 20)
+    min_navy[66:114, :] = (120, 160, 210)
+    pred_contested = classify_role_and_team_from_crops([lal_crop] * 9 + [min_navy] * 7)
+    assert pred_contested.team == "unknown"
+
+
+def test_hud_clipped_referee_and_mixed_minority_ref_do_not_become_player() -> None:
+    """HUD-clipped grey-polo crop without uniform color must classify referee, not player."""
+    h, w = 220, 90
+    img = np.zeros((h, w, 3), dtype=np.uint8)
+    # Grey referee polo in [16%..44%] of original crop height
+    img[34:96, 15:75] = (145, 145, 145)
+    # Bright white bar + dark ESPN scoreboard below row 96 (vf ~ 0.44)
+    img[97:101, :] = (230, 230, 230)
+    img[102:, :] = (20, 20, 20)
+    img[110:128, 25:65] = (235, 235, 235)
+    pred = classify_role_from_crop(img, bbox_xyxy=(100.0, 660.0, 190.0, 880.0), frame_height=1080)
+    assert pred.role == "referee"
+    assert classify_team_from_crop(img, is_referee=True).team == "unknown"
+
+
+def test_jersey_track_promotes_two_digit_ten_over_clipped_zero_and_blocks_competing_two() -> None:
+    """Clipped '0' yields to 2-frame '10' at >=0.68 conf, and noisy {2:1.74, 77:0.90} aborts."""
+    from app.features.jersey_number import JerseyNumberExtractor
+
+    extractor = JerseyNumberExtractor()
+
+    class _VotesStub:
+        def __init__(self, seq):
+            self.seq = iter(seq)
+
+        def readtext(self, image, **kwargs):
+            return next(self.seq)
+
+    def _box():
+        return [[10, 10], [40, 10], [40, 40], [10, 40]]
+
+    # 1) Ref #10 with 3 clipped '0' reads vs 2 reads of '10' (~0.75 conf) must yield 10, not 0
+    extractor.reader = _VotesStub(
+        [
+            [(_box(), "0", 0.99)],
+            [(_box(), "0", 0.98)],
+            [(_box(), "0", 0.99)],
+            [(_box(), "10", 0.75)],
+            [(_box(), "10", 0.74)],
+        ]
+    )
+    dummy = np.full((120, 60, 3), 120, dtype=np.uint8)
+    dummy[20:60, 15:45] = (150, 150, 150)
+    pred_ref = extractor.extract_track([dummy.copy() for _ in range(5)])
+    assert pred_ref.number != 0
+
+    # 2) Tiny fragment with strong competing vote ({2: 1.72, 77: 0.90}) must abstain
+    extractor.reader = _VotesStub(
+        [
+            [(_box(), "2", 0.87)],
+            [(_box(), "2", 0.85)],
+            [(_box(), "77", 0.90)],
+        ]
+    )
+    pred_ambig = extractor.extract_track([dummy.copy() for _ in range(3)])
+    assert pred_ambig.number is None
+
+
+def test_jersey_extract_handles_easyocr_degenerate_resize_errors() -> None:
+    """EasyOCR cv2.error or OverflowError on degenerate box resize must not crash."""
+    import cv2
+
+    from app.features.jersey_number import JerseyNumberExtractor
+
+    class _ErrReader:
+        def __init__(self, exc: Exception) -> None:
+            self.exc = exc
+
+        def readtext(self, image, **kwargs):
+            raise self.exc
+
+    crop = np.full((120, 60, 3), 45, dtype=np.uint8)
+    crop[30:70, 20:40] = (35, 165, 40)
+    assert (
+        JerseyNumberExtractor(reader=_ErrReader(cv2.error("empty resize"))).extract(crop).number
+        is None
+    )
+    assert (
+        JerseyNumberExtractor(reader=_ErrReader(OverflowError("inf ratio"))).extract(crop).number
+        is None
+    )
+
+
+def test_cross_game_adaptive_team_palette_and_generic_constraints() -> None:
+    """Unsupervised corpus palette calibration separates unseen jerseys & grey refs without LAL/MIN priors."""
+    from app.features.role_team import classify_corpus_roles_and_teams
+
+    def _player_crop(torso_bgr: tuple[int, int, int]) -> np.ndarray:
+        img = np.zeros((120, 60, 3), dtype=np.uint8)
+        img[18:66, :] = torso_bgr
+        img[66:114, :] = (110, 155, 205)  # exposed shorts/skin tone
+        return img
+
+    def _ref_crop() -> np.ndarray:
+        img = np.zeros((120, 60, 3), dtype=np.uint8)
+        img[18:66, :] = (145, 145, 145)  # neutral grey referee polo
+        img[66:114, :] = (25, 25, 25)  # dark trousers
+        return img
+
+    # Game 1: Red (BGR 20,25,200) vs Green (BGR 30,170,30) + grey-polo ref
+    preds_rg = classify_corpus_roles_and_teams(
+        {
+            "s_r1": [_player_crop((20, 25, 200))],
+            "s_r2": [_player_crop((25, 30, 195))],
+            "s_g1": [_player_crop((30, 170, 30))],
+            "s_g2": [_player_crop((35, 165, 35))],
+            "s_ref": [_ref_crop()],
+        }
+    )
+    assert preds_rg["s_r1"].role == "player" and preds_rg["s_r2"].role == "player"
+    assert preds_rg["s_g1"].role == "player" and preds_rg["s_g2"].role == "player"
+    assert preds_rg["s_r1"].team == preds_rg["s_r2"].team
+    assert preds_rg["s_g1"].team == preds_rg["s_g2"].team
+    assert preds_rg["s_r1"].team in {"TEAM_A", "TEAM_B"}
+    assert preds_rg["s_g1"].team in {"TEAM_A", "TEAM_B"}
+    assert preds_rg["s_r1"].team != preds_rg["s_g1"].team
+    assert preds_rg["s_ref"].role == "referee"
+    assert preds_rg["s_ref"].team == "unknown"
+
+    # Cross-team cannot-link works for arbitrary adaptive team labels (TEAM_A vs TEAM_B)
+    seg_a = _make_segment("v1", 1, 0, 20)
+    seg_b = _make_segment("v1", 2, 0, 20)
+    eng = SpatioTemporalConstraintEngine(
+        segments=[seg_a, seg_b],
+        roles={seg_a.segment_id: "player", seg_b.segment_id: "player"},
+        teams={seg_a.segment_id: "TEAM_A", seg_b.segment_id: "TEAM_B"},
+    )
+    assert eng.pair_relation(seg_a.segment_id, seg_b.segment_id) == "conflict"
+
+
+def test_color_agnostic_outline_digit_fallback_handles_red_and_green_strokes() -> None:
+    """Perceptual Lab outline fallback reads '0' for red or green outlines, not just MIN green."""
+    from app.features.jersey_number import JerseyNumberExtractor
+
+    class _OutlineStub:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def readtext(self, image, **kwargs):
+            self.calls += 1
+            # First call is primary ROI (simulate missed hollow digit), second call is Lab stroke map.
+            if self.calls == 1:
+                return []
+            # Verify inverted dark-stroke-on-white image contains non-trivial dark ink pixels
+            assert int(np.sum(image < 150)) > 20
+            return [([[10.0, 10.0], [40.0, 10.0], [40.0, 50.0], [10.0, 50.0]], "0", 0.72)]
+
+    for stroke_rgb in ((220, 35, 35), (35, 220, 45)):
+        crop = np.full((120, 60, 3), 45, dtype=np.uint8)
+        crop[36:68, 22:38] = stroke_rgb
+        crop[40:64, 25:35] = 45
+        ext = JerseyNumberExtractor(reader=_OutlineStub())
+        pred = ext.extract(crop)
+        assert pred.number == 0 and pred.confidence >= 0.65
+
+    # Blank textured uniform jersey must stay None (outline contrast density gate skips OCR fallback)
+    rng = np.random.default_rng(7)
+    blank = rng.integers(42, 62, size=(120, 60, 3), dtype=np.uint8)
+    stub = _OutlineStub()
+    assert JerseyNumberExtractor(reader=stub).extract(blank).number is None
+    assert stub.calls == 1

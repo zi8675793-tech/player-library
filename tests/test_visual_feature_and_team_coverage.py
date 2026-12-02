@@ -193,6 +193,9 @@ def test_same_color_single_vs_double_digit_switch_splits():
         JerseyNumberPrediction(23, 0.95, True, {23: 0.95}, "23"),
         JerseyNumberPrediction(23, 0.95, True, {23: 0.95}, "23"),
         JerseyNumberPrediction(23, 0.95, True, {23: 0.95}, "23"),
+        # central-source rechecks for the accepted cut
+        JerseyNumberPrediction(2, 0.95, True, {2: 0.95}, "2"),
+        JerseyNumberPrediction(23, 0.95, True, {23: 0.95}, "23"),
     ]
 
     cps = detect_track_change_points(

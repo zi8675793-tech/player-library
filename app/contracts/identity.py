@@ -3,9 +3,10 @@
 import hashlib
 import json
 from enum import StrEnum
-from typing import Literal, Self
+from typing import Literal
 
 from pydantic import ConfigDict, Field, StrictBool, model_validator
+from typing_extensions import Self  # noqa: UP035
 
 from app.contracts.calibration import DistanceCalibrationProfile
 from app.contracts.common import (

@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import cv2
@@ -33,6 +33,8 @@ import numpy as np
 
 from app.features.appearance import AppearanceExtractor
 from app.features.jersey_number import JerseyNumberExtractor
+from app.features.number_timeline import NumberReading, detect_number_switches
+from app.features.role_team import classify_role_from_crop
 
 
 @dataclass(frozen=True)
@@ -53,15 +55,30 @@ class ChangePoint:
     reason: str = ""
     left_number: int | None = None
     right_number: int | None = None
+    left_number_source: float = 1.0
+    right_number_source: float = 1.0
     ocr_purity: float = 0.0
+    ocr_support: int = 0
+    left_role: str | None = None
+    right_role: str | None = None
+    left_role_confidence: float = 0.0
+    right_role_confidence: float = 0.0
+    left_team: str | None = None
+    right_team: str | None = None
+    left_team_confidence: float = 0.0
+    right_team_confidence: float = 0.0
+    physical_kind: str = ""
+    physical_gap_frames: int = 0
+    physical_distance_px: float = 0.0
+    physical_iou: float = 0.0
 
 
 # Offline-calibrated thresholds (dense detection sampling, top-3 per bucket).
 _SAT_WIN_SHIFT = 50.0
 _SAT_LOC_SHIFT = 50.0
-_APPEARANCE_CROSS = 0.40
+_APPEARANCE_CROSS = 0.44
 _APPEARANCE_MARGIN = 0.20
-_APPEARANCE_STEP = 0.32
+_APPEARANCE_STEP = 0.34
 _APPEARANCE_COMPACT = 0.25
 _OCR_STRONG_CONFIDENCE = 0.8
 _OCR_WINDOW = 4
@@ -138,6 +155,7 @@ def detect_gap_change_points(
         d_sat = 0.0
         ocr_conflict = False
         num1, num2 = None, None
+        ocr_support = 0
 
         if sorted_crops and appearance_extractor:
             left_crops = [c for c in sorted_crops if c[0] <= f1]
@@ -159,6 +177,7 @@ def detect_gap_change_points(
                     num1, num2 = pred_l.number, pred_r.number
                     if num1 is not None and num2 is not None and not _digits_compatible(num1, num2):
                         ocr_conflict = True
+                        ocr_support = 1
 
         # Negative guard: if position did NOT jump (dist_px < 50, iou >= 0.3)
         # and appearance is consistent (d_cos < 0.30) without OCR conflict: DO NOT SPLIT
@@ -169,7 +188,7 @@ def detect_gap_change_points(
             spatial_jump
             or is_teleport
             or d_cos >= _GAP_APPEARANCE_DIST
-            or d_sat >= _GAP_SAT_DIFF
+            or (d_sat >= _GAP_SAT_DIFF and d_cos >= 0.25)
             or ocr_conflict
         ):
             reason = (
@@ -191,6 +210,11 @@ def detect_gap_change_points(
                     reason=reason,
                     left_number=num1,
                     right_number=num2,
+                    ocr_support=ocr_support,
+                    physical_kind="teleport" if reason.startswith("teleport_split") else "gap",
+                    physical_gap_frames=gap,
+                    physical_distance_px=dist_px,
+                    physical_iou=iou,
                 )
             )
     return cps
@@ -254,6 +278,189 @@ def _dominant_number(window_votes: list[tuple[int, int | None, float]]) -> tuple
     return None, 0
 
 
+def _attach_number_source(
+    change_points: list[ChangePoint],
+    crop_records: list[dict[str, Any]],
+    extractor: JerseyNumberExtractor | None,
+) -> list[ChangePoint]:
+    """Attach the OCR crop's centrality score to each side of a number cut.
+
+    EBQwen re-reads a central torso ROI; a number that disappears there came
+    from a neighbour or a border-clipped jersey.  Resolve the score by matching
+    the change point's number to the nearest high-quality supporting crop.
+    """
+    if not change_points or not crop_records:
+        return change_points
+    result: list[ChangePoint] = []
+    for cp in change_points:
+        left_source = right_source = 1.0
+        if cp.left_number is not None:
+            left = [
+                r
+                for r in crop_records
+                if r["frame"] <= cp.transition_start and r["number"] == cp.left_number
+            ]
+            if left:
+                selected = max(left, key=lambda r: (r["quality"], r["frame"]))
+                left_source = (
+                    _number_center_source(extractor, selected["rgb"], cp.left_number)
+                    if extractor is not None
+                    else 1.0
+                )
+        if cp.right_number is not None:
+            right = [
+                r
+                for r in crop_records
+                if r["frame"] >= cp.transition_end and r["number"] == cp.right_number
+            ]
+            if right:
+                selected = min(right, key=lambda r: (r["frame"], -r["quality"]))
+                right_source = (
+                    _number_center_source(extractor, selected["rgb"], cp.right_number)
+                    if extractor is not None
+                    else 1.0
+                )
+        result.append(replace(cp, left_number_source=left_source, right_number_source=right_source))
+    return result
+
+
+def _attach_side_semantics(
+    change_points: list[ChangePoint],
+    crops: list[tuple[int, np.ndarray, float]],
+    *,
+    team_model: Any | None = None,
+) -> list[ChangePoint]:
+    """Attach L1a role and relative-team reads on both sides of every cut.
+
+    Role comes from the crop-level L1a rule on the best side crop. Team comes
+    from the same per-match model used by admission, only when a model is
+    available; otherwise team fields stay ``None``. Unknown is never treated as
+    a role or team change.
+    """
+    if not change_points or not crops:
+        return change_points
+    ordered = sorted(crops, key=lambda item: (item[0], -item[2]))
+    result: list[ChangePoint] = []
+    for cp in change_points:
+        left = [item for item in ordered if item[0] <= cp.transition_start]
+        right = [item for item in ordered if item[0] >= cp.transition_end]
+        left_role = right_role = left_team = right_team = None
+        left_role_conf = right_role_conf = left_team_conf = right_team_conf = 0.0
+        if left:
+            _f, bgr, _q = max(left, key=lambda item: (item[2], item[0]))
+            prediction = classify_role_from_crop(bgr)
+            left_role, left_role_conf = prediction.role, prediction.confidence
+        if right:
+            _f, bgr, _q = max(right, key=lambda item: (item[2], -item[0]))
+            prediction = classify_role_from_crop(bgr)
+            right_role, right_role_conf = prediction.role, prediction.confidence
+        if team_model is not None:
+            from app.features.jersey_team import classify_segment_semantics, role_team_records
+
+            for side, selected in (("left", left[-3:]), ("right", right[:3])):
+                if not selected:
+                    continue
+                records = role_team_records([item[1] for item in selected])
+                semantics = classify_segment_semantics(records, team_model)
+                if side == "left":
+                    left_team, left_team_conf = semantics.team, semantics.team_confidence
+                else:
+                    right_team, right_team_conf = semantics.team, semantics.team_confidence
+        result.append(
+            replace(
+                cp,
+                left_role=left_role,
+                right_role=right_role,
+                left_role_confidence=float(left_role_conf),
+                right_role_confidence=float(right_role_conf),
+                left_team=left_team,
+                right_team=right_team,
+                left_team_confidence=float(left_team_conf),
+                right_team_confidence=float(right_team_conf),
+            )
+        )
+    return result
+
+
+def attach_side_semantics(
+    change_points: list[ChangePoint],
+    crops: list[tuple[int, np.ndarray, float]],
+    *,
+    team_model: Any | None = None,
+) -> list[ChangePoint]:
+    """Public wrapper: annotate existing change points with two-sided evidence."""
+    return _attach_side_semantics(change_points, crops, team_model=team_model)
+
+
+def _number_timeline_change_points(
+    crops: list[tuple[int, np.ndarray, float]],
+    extractor: JerseyNumberExtractor,
+) -> list[ChangePoint]:
+    """Build change points from a whole-track number timeline alone.
+
+    This is the rescue path for continuous tracks that never produce a spatial
+    or appearance change point: read the jersey number on every sampled crop,
+    find stable number regions, and emit a candidate for each region change.
+    """
+    sorted_crops = sorted(crops, key=lambda crop: crop[0])
+    images = [cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB) for _frame, bgr, _quality in sorted_crops]
+    predictions = extractor.extract_batch(images, batch_size=16)
+    readings = [
+        NumberReading(
+            frame=frame,
+            number=prediction.number,
+            confidence=float(prediction.confidence),
+            raw_text=getattr(prediction, "raw_text", None),
+        )
+        for (frame, _bgr, _quality), prediction in zip(sorted_crops, predictions, strict=True)
+    ]
+    change_points: list[ChangePoint] = []
+    # Rescue is the only path that can split without spatial or appearance proof,
+    # so both sides need a stricter repeated read than the 2-frame offline default.
+    for switch in detect_number_switches(readings, min_support=3):
+        confidence = (switch.left_mean_confidence + switch.right_mean_confidence) / 2.0
+        change_points.append(
+            ChangePoint(
+                left_frame=switch.transition_start,
+                right_frame=switch.transition_end,
+                transition_start=switch.transition_start,
+                transition_end=switch.transition_end,
+                d_step=0.0,
+                d_sat=0.0,
+                chi2=0.0,
+                d_cross=0.0,
+                margin=0.0,
+                reason=f"number_timeline_rescue;{switch.reason}",
+                left_number=switch.left_number,
+                right_number=switch.right_number,
+                ocr_purity=confidence,
+                ocr_support=switch.support,
+            )
+        )
+    return change_points
+
+
+def _number_center_source(
+    extractor: JerseyNumberExtractor,
+    rgb: np.ndarray,
+    number: int | None,
+) -> float:
+    """Return 1 only when the number survives a central-torso re-read.
+
+    A number visible only at the crop edge is usually a neighbouring jersey or
+    a border-clipped digit.  Keep the frozen OCR result contract untouched and
+    make this a split-layer source check instead.
+    """
+    if number is None:
+        return 1.0
+    height, width = rgb.shape[:2]
+    if width < 12:
+        return 0.0
+    center = rgb[:, int(width * 0.10) : int(width * 0.90)]
+    prediction = extractor.extract(center)
+    return 1.0 if prediction.number == number else 0.0
+
+
 def detect_track_change_points(
     crops: list[tuple[int, np.ndarray, float]],
     *,
@@ -262,6 +469,8 @@ def detect_track_change_points(
     min_subsegment_duration: int = 20,
     appearance_extractor: AppearanceExtractor | None = None,
     jersey_extractor: JerseyNumberExtractor | None = None,
+    team_model: Any | None = None,
+    number_timeline_extractor: JerseyNumberExtractor | None = None,
 ) -> list[ChangePoint]:
     """Detect unsupervised change points from a sequence of sampled crops along a track.
 
@@ -276,6 +485,10 @@ def detect_track_change_points(
         jersey_extractor: Optional JerseyNumberExtractor enabling the per-crop
             OCR number timeline trigger. When omitted, only color/appearance
             evidence is used.
+        number_timeline_extractor: Optional independent OCR reader used only when
+            no change point was found; it rescues continuous tracks by a stable
+            number-region change. Kept separate from the production reader so an
+            uncalibrated timeline score cannot affect the normal path.
 
     Returns:
         List of validated ChangePoint instances, deterministic for equal input.
@@ -294,13 +507,13 @@ def detect_track_change_points(
 
     # If insufficient crops for appearance windowing, return gap change points
     if len(sorted_crops) < 4:
-        return gap_cps
+        return _attach_side_semantics(gap_cps, sorted_crops, team_model=team_model)
 
     track_start = rows[0]["frame_idx"] if rows else sorted_crops[0][0]
     track_end = rows[-1]["frame_idx"] if rows else sorted_crops[-1][0]
     total_span = track_end - track_start
     if total_span < min_track_duration:
-        return gap_cps
+        return _attach_side_semantics(gap_cps, sorted_crops, team_model=team_model)
 
     # Adaptive subsegment span based on track duration
     eff_subsegment = min(min_subsegment_duration, max(15, total_span // 5))
@@ -325,6 +538,7 @@ def detect_track_change_points(
                 "quality": quality,
                 "number": number,
                 "confidence": confidence,
+                "rgb": rgb,
             }
         )
 
@@ -344,11 +558,16 @@ def detect_track_change_points(
     for i in range(n - 1):
         f1, f2 = crop_records[i]["frame"], crop_records[i + 1]["frame"]
 
-        # Ensure enough margin from start and end
+        # Ensure enough margin and raw observation count from start and end
         if f1 - track_start < eff_subsegment:
             continue
         if track_end - f2 < eff_subsegment:
             continue
+        if rows is not None:
+            obs_left = sum(1 for r in rows if r["frame_idx"] <= f1)
+            obs_right = sum(1 for r in rows if r["frame_idx"] >= f2)
+            if obs_left < 3 or obs_right < 3:
+                continue
 
         d_step = 1.0 - float(crop_records[i]["emb"] @ crop_records[i + 1]["emb"])
         d_sat = abs(crop_records[i]["sat"] - crop_records[i + 1]["sat"])
@@ -409,41 +628,56 @@ def detect_track_change_points(
         left_number: int | None = None
         right_number: int | None = None
         ocr_purity = 0.0
+        ocr_support = 0
 
-        # Trigger 1: sustained global saturation regime shift with positive margin.
-        if (
-            d_sat_win >= _SAT_WIN_SHIFT
-            and d_cross >= 0.35
-            and margin >= 0.15
-            and d_step >= 0.25
-            and left_regime
-            and right_regime
-        ):
-            is_cp = True
-            reasons.append(f"global_sat_shift={d_sat_win:.1f},margin={margin:.3f}")
+        # Precompute whole-track strong OCR consensus on each side to prevent
+        # same-player pose/lighting transitions from causing false splits.
+        left_all = [num for f, num in all_ocr if f <= f1]
+        right_all = [num for f, num in all_ocr if f >= f2]
+        c_l = Counter(left_all)
+        c_r = Counter(right_all)
+        same_confirmed_ocr = False
+        if c_l and c_r:
+            tl = c_l.most_common(1)[0][0]
+            tr = c_r.most_common(1)[0][0]
+            if len(c_l) == 1 and len(c_r) == 1 and tl == tr and c_l[tl] >= 2 and c_r[tr] >= 2:
+                same_confirmed_ocr = True
 
-        # Trigger 2: sustained local saturation step with appearance jump.
-        elif (
-            d_sat_loc >= _SAT_LOC_SHIFT
-            and d_cross >= 0.24
-            and d_step >= 0.20
-            and left_regime
-            and right_regime
-        ):
-            is_cp = True
-            reasons.append(f"local_sat_step={d_sat_loc:.1f},d_cross={d_cross:.3f}")
+        if not same_confirmed_ocr or (d_sat_win >= 65.0 and d_cross >= 0.55):
+            # Trigger 1: sustained global saturation regime shift with positive margin.
+            if (
+                d_sat_win >= _SAT_WIN_SHIFT
+                and d_cross >= 0.35
+                and margin >= 0.15
+                and d_step >= 0.25
+                and left_regime
+                and right_regime
+            ):
+                is_cp = True
+                reasons.append(f"global_sat_shift={d_sat_win:.1f},margin={margin:.3f}")
 
-        # Trigger 3: same-color appearance shift.
-        if (
-            d_cross >= _APPEARANCE_CROSS
-            and margin >= _APPEARANCE_MARGIN
-            and d_step >= _APPEARANCE_STEP
-            and max(d_in_L, d_in_R) <= _APPEARANCE_COMPACT
-        ):
-            is_cp = True
-            reasons.append(
-                f"appearance_shift=d_cross{d_cross:.3f},margin{margin:.3f},step{d_step:.3f}"
-            )
+            # Trigger 2: sustained local saturation step with appearance jump.
+            elif (
+                d_sat_loc >= _SAT_LOC_SHIFT
+                and d_cross >= 0.30
+                and d_step >= 0.24
+                and left_regime
+                and right_regime
+            ):
+                is_cp = True
+                reasons.append(f"local_sat_step={d_sat_loc:.1f},d_cross={d_cross:.3f}")
+
+            # Trigger 3: same-color appearance shift.
+            if (
+                d_cross >= _APPEARANCE_CROSS
+                and margin >= _APPEARANCE_MARGIN
+                and d_step >= _APPEARANCE_STEP
+                and max(d_in_L, d_in_R) <= _APPEARANCE_COMPACT
+            ):
+                is_cp = True
+                reasons.append(
+                    f"appearance_shift=d_cross{d_cross:.3f},margin{margin:.3f},step{d_step:.3f}"
+                )
 
         # Trigger 4: local window per-crop OCR number timeline.
         left_window = ocr_votes[max(0, i - _OCR_WINDOW + 1) : i + 1]
@@ -468,28 +702,32 @@ def detect_track_change_points(
                 is_cp = True
                 left_number, right_number = ln, rn
                 ocr_purity = lc / len(left_window) + rc / len(right_window)
+                ocr_support = min(lc, rc)
                 reasons.append(
                     f"ocr_number_switch={ln}->{rn},supportL={lc},supportR={rc},"
                     f"spanL={span_left},spanR={span_right}"
                 )
 
         # Trigger 5: Whole-track segmented OCR timeline shift with appearance boundary.
-        left_all = [num for f, num in all_ocr if f <= f1]
-        right_all = [num for f, num in all_ocr if f >= f2]
-        c_l = Counter(left_all)
-        c_r = Counter(right_all)
         if c_l and c_r:
             top_l = c_l.most_common(1)[0][0]
             top_r = c_r.most_common(1)[0][0]
             has_strong_ocr_support = c_l[top_l] >= _OCR_SUPPORT and c_r[top_r] >= _OCR_SUPPORT
-            has_strong_appearance_shift = d_cross >= 0.50 and d_step >= 0.30
+            has_strong_appearance_shift = d_cross >= 0.42 and d_step >= 0.30
             if (
                 (has_strong_ocr_support or has_strong_appearance_shift)
                 and not _digits_compatible(top_l, top_r)
                 and c_l[top_r] == 0
                 and c_r[top_l] == 0
             ):
-                if d_step >= 0.20 or d_cross >= 0.25:
+                strong_split = (d_cross >= 0.25 and margin >= 0.08) or (
+                    c_l[top_l] >= 3
+                    and c_r[top_r] >= 3
+                    and d_step >= 0.22
+                    and d_cross >= 0.22
+                    and margin >= 0.06
+                )
+                if strong_split or has_strong_appearance_shift:
                     score = (d_step + margin + d_cross) + (c_l[top_l] + c_r[top_r])
                     if score > best_ocr_score:
                         best_ocr_score = score
@@ -506,6 +744,7 @@ def detect_track_change_points(
                             top_l,
                             top_r,
                             float(c_l[top_l] + c_r[top_r]),
+                            int(min(c_l[top_l], c_r[top_r])),
                         )
 
         if is_cp:
@@ -526,6 +765,7 @@ def detect_track_change_points(
                     left_number=left_number,
                     right_number=right_number,
                     ocr_purity=ocr_purity,
+                    ocr_support=ocr_support,
                 )
             )
 
@@ -544,6 +784,7 @@ def detect_track_change_points(
             btop_l,
             btop_r,
             bpurity,
+            bsupport,
         ) = best_ocr_candidate
         found = False
         for idx, cp in enumerate(candidates):
@@ -564,6 +805,7 @@ def detect_track_change_points(
                     left_number=btop_l if cp.left_number is None else cp.left_number,
                     right_number=btop_r if cp.right_number is None else cp.right_number,
                     ocr_purity=max(cp.ocr_purity, bpurity),
+                    ocr_support=max(cp.ocr_support, bsupport),
                 )
                 found = True
                 break
@@ -585,11 +827,15 @@ def detect_track_change_points(
                     left_number=btop_l,
                     right_number=btop_r,
                     ocr_purity=bpurity,
+                    ocr_support=bsupport,
                 )
             )
 
     # Merge gap-based and appearance/OCR change points
     all_cps = gap_cps + candidates
+    if not all_cps and number_timeline_extractor is not None:
+        rescued = _number_timeline_change_points(sorted_crops, number_timeline_extractor)
+        return _attach_side_semantics(rescued, sorted_crops, team_model=team_model)
     if not all_cps:
         return []
 
@@ -604,7 +850,12 @@ def detect_track_change_points(
             filtered.append(cp)
         else:
             prev = filtered[-1]
-            if cp.left_frame - prev.right_frame < eff_subsegment:
+            obs_between = (
+                sum(1 for r in rows if prev.right_frame <= r["frame_idx"] <= cp.left_frame)
+                if rows is not None
+                else eff_subsegment
+            )
+            if cp.left_frame - prev.right_frame < eff_subsegment or obs_between < 3:
                 if "gap_split" in cp.reason:
                     filtered[-1] = cp
                 elif "gap_split" not in prev.reason and strength(cp) > strength(prev):
@@ -612,7 +863,8 @@ def detect_track_change_points(
             else:
                 filtered.append(cp)
 
-    return filtered
+    filtered = _attach_number_source(filtered, crop_records, jersey_extractor)
+    return _attach_side_semantics(filtered, sorted_crops, team_model=team_model)
 
 
 def split_track_observations(

@@ -1,6 +1,7 @@
 """Use EBQwen in the existing frame-level jersey and temporal vote pipeline."""
 
 import math
+import os
 import re
 from collections.abc import Iterable, Sequence
 from pathlib import Path
@@ -16,14 +17,63 @@ from app.features.jersey_number import (
     prepare_jersey_torso_roi,
 )
 from app.features.models.ebqwen import EBQwenBF16
+from app.features.ocr_calibration import ScoreCalibration
 
-_BATCH_LIMIT = 8
+_BATCH_LIMIT = max(1, int(os.environ.get("EBQWEN_BATCH_LIMIT", "8")))
 
 
 class EBQwenJerseyExtractor(JerseyNumberExtractor):
-    def __init__(self, *, directory: Path, device: str) -> None:
-        super().__init__(min_ocr_confidence=0.85, min_track_confidence=0.90, min_support_frames=3)
+    """EBQwen answers gated by calibrated P(correct), not by the raw VLM score.
+
+    ``min_ocr_confidence`` and ``min_track_confidence`` hold calibrated
+    probabilities (from the bundled Platt table); a frame is admitted when its
+    answer's P(correct) clears the gate, and track confidence is the mean
+    calibrated probability of the winning number's supporting frames.
+    """
+
+    def __init__(
+        self,
+        *,
+        directory: Path,
+        device: str,
+        calibration: ScoreCalibration | None = None,
+        calibration_path: Path | None = None,
+        min_frame_probability: float | None = None,
+        min_track_probability: float | None = None,
+        min_support_frames: int | None = None,
+    ) -> None:
+        self.calibration = calibration or ScoreCalibration.load(calibration_path)
+        frame_probability = (
+            min_frame_probability
+            if min_frame_probability is not None
+            else self.calibration.frame_probability
+        )
+        track_probability = (
+            min_track_probability
+            if min_track_probability is not None
+            else self.calibration.track_probability
+        )
+        support = (
+            min_support_frames
+            if min_support_frames is not None
+            else self.calibration.min_support_frames
+        )
+        super().__init__(
+            min_ocr_confidence=frame_probability,
+            min_track_confidence=track_probability,
+            min_support_frames=support,
+        )
         self.backend = EBQwenBF16(directory, device)
+
+    def calibration_record(self) -> dict:
+        return {
+            "kind": self.calibration.kind,
+            "model_id": self.calibration.model_id,
+            "revision": self.calibration.revision,
+            "frame_probability": self.min_ocr_confidence,
+            "track_probability": self.min_track_confidence,
+            "min_support_frames": self.min_support_frames,
+        }
 
     def extract_batch(
         self,
@@ -56,15 +106,23 @@ class EBQwenJerseyExtractor(JerseyNumberExtractor):
             chunk = usable[start : start + chunk_size]
             answers = self.backend.predict([Image.fromarray(roi) for _, roi in chunk])
             for (index, roi), (text, score) in zip(chunk, answers, strict=True):
-                if (
-                    re.fullmatch(r"(?:[0-9]|[1-9][0-9])", text) is not None
-                    and math.isfinite(score)
-                    and self.min_ocr_confidence <= score <= 1.0
-                    and not _is_border_truncated_single_digit(roi, text, score)
+                digits = (
+                    len(text)
+                    if re.fullmatch(r"(?:[0-9]|[1-9][0-9])", text or "") is not None
+                    else 0
+                )
+                probability = (
+                    self.calibration.probability(score, digits)
+                    if digits and math.isfinite(score) and 0 < score <= 1.0
+                    else 0.0
+                )
+                # The edge-clipping guard was tuned on the raw 0..1 score scale.
+                if probability >= self.min_ocr_confidence and not _is_border_truncated_single_digit(
+                    roi, text, score
                 ):
                     number = int(text)
                     results[index] = JerseyNumberPrediction(
-                        number, score, True, {number: score}, text
+                        number, probability, True, {number: probability}, text
                     )
                 else:
                     results[index] = JerseyNumberPrediction(None, 0.0, False, {}, text or None)

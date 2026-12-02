@@ -20,6 +20,11 @@ from pathlib import Path
 
 from app.evaluation.golden_freeze import write_json
 from app.evaluation.guard import assert_frozen_before_scoring
+from app.features.backend_defaults import (
+    DEFAULT_APPEARANCE_BACKEND,
+    DEFAULT_OCR_BACKEND,
+    add_feature_backend_arguments,
+)
 
 DEFAULT_CLIPS = ("3", "6", "11", "20", "30", "37", "43", "50", "63", "68")
 GLOBAL_AGC_DELIVERABLE_DIR = Path("/Users/ahs/Documents/agc")
@@ -147,6 +152,11 @@ def run_full_pipeline(
     clips: tuple[str, ...] = DEFAULT_CLIPS,
     skip_inference: bool = False,
     project_root: Path | None = None,
+    device: str = "cpu",
+    appearance_backend: str = DEFAULT_APPEARANCE_BACKEND,
+    weights_path: Path | None = None,
+    ocr_backend: str = DEFAULT_OCR_BACKEND,
+    ocr_weights_path: Path | None = None,
 ) -> dict:
     root = (project_root or find_project_root()).resolve()
     test_dir = (test_data or find_test_data(root)).resolve()
@@ -182,6 +192,11 @@ def run_full_pipeline(
             run_dir=run_path,
             project_root=root,
             clips=clips,
+            device=device,
+            appearance_backend=appearance_backend,
+            weights_path=weights_path,
+            ocr_backend=ocr_backend,
+            ocr_weights_path=ocr_weights_path,
         )
         assert_frozen_before_scoring(run_path)
 
@@ -309,6 +324,8 @@ def main():
         action="store_true",
         help="Skip Stage 1 & 2 and evaluate existing frozen run directory directly",
     )
+    parser.add_argument("--device", choices=("cpu", "mps", "cuda"), default="cpu")
+    add_feature_backend_arguments(parser)
     args = parser.parse_args()
 
     clips = tuple(args.clips.split(",")) if args.clips else DEFAULT_CLIPS
@@ -320,6 +337,11 @@ def main():
         target_root=args.target_root,
         clips=clips,
         skip_inference=args.skip_inference,
+        device=args.device,
+        appearance_backend=args.appearance_backend,
+        weights_path=args.weights_path,
+        ocr_backend=args.ocr_backend,
+        ocr_weights_path=args.ocr_weights_path,
     )
 
 

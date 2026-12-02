@@ -1,6 +1,7 @@
 """Offline BF16 inference for the pinned E-BARD jersey recognition model."""
 
 import hashlib
+import math
 import platform
 from collections.abc import Sequence
 from pathlib import Path
@@ -18,6 +19,16 @@ _PROMPT = (
     "What is the jersey number of the player in this image? "
     "Reply with only the digits. If the number is unreadable or ambiguous, reply NaN."
 )
+
+
+def _minimum_patch_image(image: Image.Image) -> Image.Image:
+    width, height = image.size
+    patch_side = 28
+    if min(width, height) >= patch_side:
+        return image
+    scale = patch_side / min(width, height)
+    size = (max(patch_side, math.ceil(width * scale)), max(patch_side, math.ceil(height * scale)))
+    return image.resize(size, Image.Resampling.BICUBIC)
 
 
 def ebqwen_model_record(weights_path: Path | None) -> dict:
@@ -136,7 +147,7 @@ class EBQwenBF16:
         model = self._model
         inputs = self._processor(
             text=[self._prompt] * len(images),
-            images=list(images),
+            images=[_minimum_patch_image(image) for image in images],
             padding=True,
             return_tensors="pt",
         ).to(self.device)
@@ -152,7 +163,9 @@ class EBQwenBF16:
             output_scores=True,
         )
         with torch.inference_mode():
-            output = model.generate(**inputs, generation_config=generation)
+            output = model.generate(
+                **inputs, generation_config=generation, use_model_defaults=False
+            )
         return _decode_completed_answers(
             output,
             self._processor.tokenizer,

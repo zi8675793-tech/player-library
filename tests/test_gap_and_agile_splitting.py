@@ -53,6 +53,9 @@ def test_gap_splits_on_spatial_jump():
     assert cp.left_frame == 20
     assert cp.right_frame == 60
     assert "gap_split" in cp.reason
+    assert cp.physical_kind == "gap"
+    assert cp.physical_gap_frames == 39
+    assert cp.physical_distance_px == pytest.approx(498.4014, rel=1e-3)
 
     subs = split_track_observations(rows, cps)
     assert len(subs) == 2
@@ -146,6 +149,9 @@ def test_whole_track_segmented_ocr_switch_detected():
         JerseyNumberPrediction(17, 0.95, True, {17: 0.95}, "17"),
         JerseyNumberPrediction(None, 0.0, True, {}, None),
         JerseyNumberPrediction(None, 0.0, True, {}, None),
+        JerseyNumberPrediction(77, 0.95, True, {77: 0.95}, "77"),
+        # central-source rechecks for the two sides of the accepted cut
+        JerseyNumberPrediction(17, 0.95, True, {17: 0.95}, "17"),
         JerseyNumberPrediction(77, 0.95, True, {77: 0.95}, "77"),
     ]
 
