@@ -41,6 +41,12 @@ python run_py310_module.py show_gallery \
 
 第一条摄入命令须由同目录的 `scripts.run_with_preflight` 包装，完整调用与 preflight 回执存入运行目录。查看器兼容旧目录位置参数，单比赛自动选中；多比赛必须显式选 ID。查看使用只读连接，不迁移、不改变冻结数据库；三态统计读取实际 `decision.outcome`。
 
+## 无人值守回传
+
+用户要求在一小时后自动拉回。`scripts/run_gswhou_pilot_remote.sh` 顺序调用原生预检、摄入、统一图库构建和查看器，各阶段归档；失败也归档并留下 `stage.txt=failed`。`scripts/gswhou_auto_pull.py` 由本机 LaunchAgent 启动，聊天结束后仍执行：每两分钟尝试回传，完成后先校验冻结文件指纹、SQLite integrity/FK，再保留一小时末的补拉。未完成的数据库不直接同步为正式产物，而是使用 SQLite 在线备份单独留在 `checkpoints/`。本机须开机联网。
+
+回传目录为 `var/gswhou-pilot/run-20261202T204747Z/`，状态为 `auto-pull-status.json`，成功凭证为 `return-verification.json`，交接为 `handoff.txt`。没有成功凭证时不得把半成品当作完整图库。无需 GPT 继续轮询。
+
 ## 交付口径
 
 本场没有独立身份真值，不报身份准确率或目标可见时长覆盖。交付保留机器归人覆盖、档案数、物理/号码冲突、固定抽样画面复核与未复核范围；局部抽样无法证明整个图库纯净。最终数字、完整 commit、测试结果、回传清单与续跑入口以运行目录的 `handoff.txt` 及本页追加记录为准。
