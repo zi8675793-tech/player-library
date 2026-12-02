@@ -1,0 +1,59 @@
+# Arm: L2g baseline (the comparison arm for lane D).
+#
+# Strict switch policy + cross-clip team model + post-L1a stitch are ON, exactly
+# as in the frozen l2g2 run; every new 2026-12-02 behaviour is OFF.  This is the
+# same-session reference that arm1-fixed is compared against: it isolates the
+# trim + consistency fixes from the L2g stack itself.  Do NOT reuse arm0 for
+# this purpose — arm0 is the pre-L2g canonical baseline (321/173/25).
+schema: arm-config-v1
+name: arm-l2g-baseline
+description: >-
+  L2g stack without any of the 2026-12-02 fixes: strict policy, cross-clip team
+  model and post-L1a stitch on; consistency gate, split preference and drift
+  trim off.  Same-session reference for arm1-fixed.
+clips: ["3", "6", "11", "20", "30", "37", "43", "50", "63", "68"]
+env:
+  PLAYER_LIBRARY_DECISION_MODE: legacy
+  PLAYER_LIBRARY_APPEARANCE_AGGREGATION: medoid
+  # Pinned null: a stray shell value must not leak drift scores into the
+  # reference arm.
+  PLAYER_LIBRARY_SEGMENT_TRIM_SCORES: null
+profile:
+  name: canonical-d
+  sha256: 08d1717df2b719f31d6ccdd514c7213584acc262a7a047724cbf90543c370136
+entries:
+  scripts/ingest_lal_min_162.py:
+    flags:
+      --appearance-backend: vit
+      --ocr-backend: ebqwen
+      --defer-identity-oscillation: false
+      --strict-switch-policy: true
+      --consistency-gate: false
+      --prefer-consistency-split: false
+      --cross-clip-team-model: true
+      --stitch-after-l1a: true
+      --number-timeline-rescue: false
+  run_real_batches.py:
+    flags:
+      --appearance-backend: vit
+      --ocr-backend: ebqwen
+      --defer-identity-oscillation: false
+      --gta-split: true
+      --local-resampling: false
+      --strict-switch-policy: true
+      --promote-pending-boundaries: false
+      --consistency-gate: false
+      --prefer-consistency-split: false
+      --no-role-team-admission: false
+expected_blocks:
+  status: pending-remeasure
+  segments: 234
+  assigned_segments: 87
+  active_profiles: 21
+  active_prototypes: 81
+  transition_segments: 6
+  source: docs/non-reproducible-artifacts.md (phase1 arm0, batch=1)
+  note: >-
+    Reference only. The lane-D arm0 must be re-measured in this session at
+    batch=1; if the four-tuple differs, the difference belongs in the batch
+    sensitivity report (pre-registration patch 2), not in a pass/fail decision.
