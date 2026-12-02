@@ -1,8 +1,8 @@
 # 文档索引
 
-> 状态：**active**｜更新：2026-11-30｜维护规则：新增文档必须在本页登记状态；状态变化改本页，不改原文。
+> 状态：**active**｜更新：2026-12-02｜维护规则：新增文档必须在本页登记状态；状态变化改本页，不改原文。
 
-`docs/` 现有 32 份文档（含本页），另有 `docs/history/` 下 9 份归档，按四类管理：**active**（现行规范/方案，读它并按它做）、**evidence**（一次实验的证据，可引用不可当规范）、**historical**（已被新结论覆盖的历史记录，仅追溯用）、**superseded**（方案被取代，保留背景）。
+`docs/` 现有 33 份文档（含本页），另有 `docs/history/` 下 9 份归档，按四类管理：**active**（现行规范/方案，读它并按它做）、**evidence**（一次实验的证据，可引用不可当规范）、**historical**（已被新结论覆盖的历史记录，仅追溯用）、**superseded**（方案被取代，保留背景）。
 
 ## 1. 新 agent / 新成员阅读顺序
 
@@ -22,6 +22,7 @@
 |---|---|---|
 | [current-state.md](current-state.md) | 2026-11-30 | **SSOT**：基准数字、当前默认、主线任务、口径与作废声明 |
 | [current-defaults.md](current-defaults.md) | 自动生成 | **默认值唯一来源**；`scripts/generate_current_defaults.py --check` 校验 |
+| [non-reproducible-artifacts.md](non-reproducible-artifacts.md) | 2026-12-02 | **不可复现产物登记**：来自未回传 patch 的产物清单与 provisional 引用纪律 |
 | [decision-layer-unification-20261130.md](decision-layer-unification-20261130.md) | 2026-11-30 | **当前总体方案**：四铁律、五段流水线、P0–P6 验收门 |
 | [field-aligned-remediation-plan-20261202.md](field-aligned-remediation-plan-20261202.md) | 2026-12-02 | **P3 之后的执行细化**：领域对照、P0–P4 整改顺序与评测口径（分层/铁律以总体方案为准） |
 | [decision-layer-adr-20261130.md](decision-layer-adr-20261130.md) | 2026-11-30 | 决策记录：D1–D6 与理由；与总体方案冲突时以总体方案为准 |
@@ -103,7 +104,9 @@
 | 改动 | 必须更新 |
 |---|---|
 | 默认后端 / 阈值 / 开关 | 改代码 → `uv run python scripts/generate_current_defaults.py` 重新生成 `current-defaults.md` |
+| 新增受门控开关 / 入口布尔参数 | `app/features/switch_registry.py` 登记 + `tests/test_switch_contract.py`（不登记即红） |
 | 新基准数字、任务进度 | [current-state.md](current-state.md) §1 / §3 / §7 |
+| 新增不可复现产物，或引用其数字 | [non-reproducible-artifacts.md](non-reproducible-artifacts.md)（引用必须带 `provisional`） |
 | 新评测协议或口径 | [evaluation-harness.md](evaluation-harness.md) |
 | 新迁移 / 表结构 | [storage.md](storage.md) |
 | 契约字段 | [data-contracts.md](data-contracts.md)（冻结，需明确决策） |
