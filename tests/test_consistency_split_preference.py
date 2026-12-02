@@ -2,6 +2,7 @@
 
 from dataclasses import asdict, replace
 
+import numpy as np
 import pytest
 from test_segment_consistency import rows
 
@@ -69,7 +70,18 @@ def test_insufficient_or_inconsistent_semantic_sides_defer_whole_segment(kind):
     source = rows()
     children = split_track_observations(source, [], consistency_gate=True, consistency_context=ctx)
     assert children == [source]
-    assert ctx.pending_segment_ids == {"clip_6_0"}
+    if kind == "short":
+        # Thin semantic support stays deferred, never hard-cut.
+        assert ctx.pending_segment_ids == {"clip_6_0"}
+    else:
+        # A number present on both sides is an oscillation: rejected, and the
+        # segment is not deferred as a whole.
+        assert not ctx.pending_segment_ids
+        assert ctx.audits["clip_6_0"]["status"] == "unchanged"
+        assert any(
+            "number_oscillation_rejected" in decision["reason"]
+            for decision in ctx.audits["clip_6_0"]["decisions"]
+        )
 
 
 def test_drift_only_internal_run_is_not_a_split_request():
@@ -111,13 +123,14 @@ def test_supported_edge_run_is_rejected_instead_of_split_or_whole_pending():
     assert old.pending_segment_ids == {"clip_6_0"}
 
 
-def test_number_only_self_consistent_internal_run_can_split():
+def test_number_only_monotonic_change_can_split():
+    frames = range(25)
     numbers = {
-        f: JerseyNumberPrediction(27 if 3 <= f < 6 else 10, 0.99, True, {}) for f in range(10)
+        f: JerseyNumberPrediction(10 if f >= 15 else 27, 0.99, True, {}) for f in frames if f < 20
     }
     ctx = context(numbers=numbers)
-    assert len(ctx.apply(rows())) == 3
-    assert not ctx.pending_segment_ids
+    children = ctx.apply(rows(frames))
+    assert [[c[0]["frame_idx"], c[-1]["frame_idx"]] for c in children] == [[0, 14], [15, 24]]
 
 
 def test_arbiter_rejects_drift_only_candidate_even_when_it_is_handed_in():
@@ -214,3 +227,136 @@ def test_arbiter_recounts_raw_frames_instead_of_trusting_producer_counts():
         .outcome
         == "pending"
     )
+
+
+def number_readings(blocks, frames):
+    """One strong reading per frame from ``(start, stop, number)`` blocks."""
+    return {
+        frame: JerseyNumberPrediction(number, 0.99, True, {})
+        for frame in frames
+        for start, stop, number in blocks
+        if start <= frame < stop
+    }
+
+
+def test_jersey_number_oscillation_is_rejected_instead_of_cut():
+    # 23 -> 24 -> 23: the same jersey returns after the cut (the 3_4_0 shape).
+    frames = range(40)
+    numbers = number_readings([(0, 10, 24), (10, 20, 23), (20, 40, 24)], frames)
+    ctx = ConsistencyContext(
+        number_readings=numbers,
+        arbiter=SwitchArbiter(SwitchPolicy(prefer_consistency_split=True)),
+    )
+    source = rows(frames)
+    children = ctx.apply(source)
+    assert children == [source]
+    assert not ctx.pending_segment_ids
+    audit = ctx.audits["clip_6_0"]
+    assert audit["status"] == "unchanged"
+    assert audit["decisions"]
+    assert all(
+        decision["outcome"] == "rejected" and "number_oscillation_rejected" in decision["reason"]
+        for decision in audit["decisions"]
+    )
+
+
+def test_monotonic_number_change_with_three_support_frames_splits_once():
+    frames = range(25)
+    numbers = number_readings([(0, 15, 27), (15, 20, 10)], frames)
+    ctx = ConsistencyContext(
+        number_readings=numbers,
+        arbiter=SwitchArbiter(SwitchPolicy(prefer_consistency_split=True)),
+    )
+    children = ctx.apply(rows(frames))
+    assert [[child[0]["frame_idx"], child[-1]["frame_idx"]] for child in children] == [
+        [0, 14],
+        [15, 24],
+    ]
+
+
+def test_thin_number_support_is_rejected_and_does_not_defer_the_segment():
+    frames = range(12)
+    # Only two strong 10 frames on the right: below min_side_number_support=3.
+    numbers = number_readings([(0, 10, 27), (10, 12, 10)], frames)
+    ctx = ConsistencyContext(
+        number_readings=numbers,
+        arbiter=SwitchArbiter(SwitchPolicy(prefer_consistency_split=True)),
+    )
+    source = rows(frames)
+    assert ctx.apply(source) == [source]
+    assert not ctx.pending_segment_ids
+    reasons = " ".join(decision["reason"] for decision in ctx.audits["clip_6_0"]["decisions"])
+    assert "insufficient_number_support" in reasons
+
+
+def test_two_chained_number_cuts_need_both_spacing_and_distinct_ends():
+    frames = range(330)
+    spaced = number_readings(
+        [(10, 60, 10), (60, 270, 27), (270, 320, 15)],
+        frames,
+    )
+    ctx = ConsistencyContext(
+        number_readings=spaced,
+        arbiter=SwitchArbiter(SwitchPolicy(prefer_consistency_split=True)),
+    )
+    children = ctx.apply(rows(frames))
+    assert [[child[0]["frame_idx"], child[-1]["frame_idx"]] for child in children] == [
+        [0, 59],
+        [60, 269],
+        [270, 329],
+    ]
+    assert ctx.audits["clip_6_0"]["cut_cap"]["limit"] == 2
+
+    crowded = number_readings(
+        [(10, 60, 10), (60, 220, 27), (220, 270, 15)],
+        frames,
+    )
+    ctx = ConsistencyContext(
+        number_readings=crowded,
+        arbiter=SwitchArbiter(SwitchPolicy(prefer_consistency_split=True)),
+    )
+    children = ctx.apply(rows(frames))
+    assert len(children) == 2
+    assert ctx.audits["clip_6_0"]["cut_cap"]["limit"] == 1
+    assert [d["outcome"] for d in ctx.audits["clip_6_0"]["decisions"]].count("accepted") == 1
+
+
+def test_single_number_segment_is_prefiltered_before_any_garment(monkeypatch):
+    from app.features import segment_consistency as consistency
+
+    calls = {"garment": 0, "jersey": 0}
+
+    def fake_garment(*args, **kwargs):
+        calls["garment"] += 1
+        return None
+
+    class SameNumber:
+        def extract(self, rgb):
+            calls["jersey"] += 1
+            return JerseyNumberPrediction(10, 0.99, True, {})
+
+    class TeamModel:
+        labels = ("TEAM_A", "TEAM_B")
+
+    monkeypatch.setattr(consistency, "extract_garment_observation", fake_garment)
+    source = rows()
+    ctx = ConsistencyContext(
+        crops={f: np.zeros((48, 24, 3), np.uint8) for f in range(10)},
+        team_model=TeamModel(),
+        jersey_extractor=SameNumber(),
+        arbiter=SwitchArbiter(SwitchPolicy(prefer_consistency_split=True)),
+    )
+    assert ctx.apply(source) == [source]
+    assert calls == {"garment": 0, "jersey": 10}
+    audit = ctx.audits["clip_6_0"]
+    assert audit["status"] == "unchanged"
+    assert audit["prefilter"]["status"] == "skipped"
+    assert audit["prefilter"]["qualifying_numbers"] == 1
+
+
+def test_new_number_evidence_thresholds_are_versioned_in_the_policy_sha():
+    policy = SwitchPolicy()
+    assert policy.min_side_number_support == 3
+    assert policy.min_cut_spacing_frames == 200
+    assert replace(policy, min_side_number_support=4).sha256() != policy.sha256()
+    assert replace(policy, min_cut_spacing_frames=201).sha256() != policy.sha256()

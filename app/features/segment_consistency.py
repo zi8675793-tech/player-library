@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
 import cv2
@@ -32,6 +32,7 @@ from app.features.jersey_team import (
 from app.features.segment_trim import segment_from_rows
 from app.features.switch_arbiter import (
     SwitchArbiter,
+    SwitchDecision,
     SwitchPolicy,
     split_candidate_from_consistency,
 )
@@ -152,6 +153,190 @@ def boundary_side_support(
             )
         )
     return tuple(parts)
+
+
+@dataclass(frozen=True)
+class NumberSideEvidence:
+    """Strong jersey-number votes on one side of a proposed cut."""
+
+    support: int
+    dominant: int | None
+    numbers: tuple[int, ...]
+
+
+def number_side_evidence(
+    frames: tuple[FrameConsistency, ...],
+    left: int,
+    right: int,
+    policy: SwitchPolicy,
+) -> tuple[NumberSideEvidence, NumberSideEvidence]:
+    """Scan both whole sides of a cut for strong jersey-number votes.
+
+    ``support`` counts legible readings at or above the policy confidence, and
+    ``dominant`` is the strict majority number.  Unlike
+    :func:`boundary_side_support`, this scans the whole side, so a number that
+    returns after the cut is visible and the cut can be rejected as an
+    oscillation rather than accepted on the adjacent conflict run alone.
+    """
+    split = next(i for i, f in enumerate(frames) if f.frame_idx == right)
+    sides = []
+    for part in (frames[:split], frames[split:]):
+        strong = [
+            f.number
+            for f in part
+            if f.number is not None
+            and (f.number_confidence or 0) >= policy.consistency_min_number_confidence
+        ]
+        votes = Counter(strong)
+        sides.append(
+            NumberSideEvidence(
+                len(strong),
+                _dominant(votes, policy),
+                tuple(sorted(votes)),
+            )
+        )
+    return sides[0], sides[1]
+
+
+def number_evidence_prefilter(
+    numbers: Mapping[int, JerseyNumberPrediction],
+    policy: SwitchPolicy,
+) -> dict[str, Any]:
+    """Whether per-observation colour/number analysis is worth running.
+
+    The garment/colour pass is the expensive part of consistency analysis.  A
+    segment can only support a number-class cut when at least two distinct
+    strong numbers each have ``min_side_number_support`` frames.  When that is
+    not true the caller returns ``unchanged`` without constructing a single
+    garment observation.
+    """
+    counts = Counter(
+        prediction.number
+        for prediction in numbers.values()
+        if prediction.number is not None
+        and prediction.legible
+        and confidence(prediction.confidence) >= policy.consistency_min_number_confidence
+    )
+    qualifying = {
+        number: count for number, count in counts.items() if count >= policy.min_side_number_support
+    }
+    return {
+        "status": "run" if len(qualifying) >= 2 else "skipped",
+        "reason": "prefilter_run" if len(qualifying) >= 2 else "prefilter_skipped",
+        "distinct_numbers": len(counts),
+        "qualifying_numbers": len(qualifying),
+        "counts": {str(number): count for number, count in sorted(counts.items())},
+        "min_frames": policy.min_side_number_support,
+    }
+
+
+def neutral_consistency_result(segment: TrackletSegment) -> ConsistencyResult:
+    """An all-unknown result for a segment that skipped the expensive pass."""
+    return ConsistencyResult(
+        frames=tuple(
+            FrameConsistency(o.frame_idx, None, None, None, None, None, None, False, ())
+            for o in segment.observations
+        ),
+        candidates=(),
+        conflict_count=0,
+        max_consecutive=0,
+        dominant_team=None,
+        dominant_number=None,
+    )
+
+
+def _cut_side_numbers(candidate: Any) -> tuple[int | None, int | None]:
+    """Adjacent-run number on each side of a candidate's boundary."""
+    frames = tuple(
+        FrameConsistency(**frame) for frame in candidate.evidence.get("consistency_frames", ())
+    )
+    if not frames:
+        return None, None
+    sides = boundary_side_support(frames, candidate.left_frame, candidate.right_frame)
+    return sides[0][3], sides[1][3]
+
+
+def _number_chain_qualifies(
+    first: SwitchDecision,
+    second: SwitchDecision,
+    policy: SwitchPolicy,
+) -> bool:
+    """Two number cuts may coexist only as a spaced, distinct A->B->C chain."""
+    a, b = _cut_side_numbers(first.candidate)
+    b_again, c = _cut_side_numbers(second.candidate)
+    if None in (a, b, b_again, c):
+        return False
+    if a == b or b_again == c:
+        return False
+    spacing = second.candidate.left_frame - first.candidate.right_frame
+    return spacing >= policy.min_cut_spacing_frames and a != c and b == b_again
+
+
+def _is_number_cut(decision: SwitchDecision) -> bool:
+    """A cut is number-class when both adjacent sides name a different jersey."""
+    left, right = _cut_side_numbers(decision.candidate)
+    return left is not None and right is not None and left != right
+
+
+def apply_segment_cut_cap(
+    decisions: tuple[SwitchDecision, ...],
+    policy: SwitchPolicy,
+) -> tuple[tuple[SwitchDecision, ...], dict[str, Any] | None]:
+    """Keep at most one number-class cut per source segment.
+
+    Two number cuts may coexist only when they are at least
+    ``min_cut_spacing_frames`` apart and form a distinct A->B->C chain.  Every
+    number cut beyond the limit is rewritten as a rejected decision so the
+    audit states exactly what was dropped and why.  The earliest cut wins
+    (ties broken by score), matching "keep the earliest / most stable one".
+    Team-colour cuts are not number-class and are not counted here.
+    """
+    accepted = [
+        decision
+        for decision in decisions
+        if decision.outcome == "accepted" and _is_number_cut(decision)
+    ]
+    if len(accepted) <= 1:
+        return decisions, None
+    ordered = sorted(accepted, key=lambda d: (d.candidate.left_frame, -d.candidate.score))
+    keep = [ordered[0]]
+    limit = 1
+    detail = "at most one number-class cut per source segment"
+    if len(ordered) == 2 and _number_chain_qualifies(ordered[0], ordered[1], policy):
+        keep = ordered
+        limit = 2
+        detail = f"two chained number cuts at least {policy.min_cut_spacing_frames} frames apart"
+    keep_ids = {id(decision) for decision in keep}
+    dropped = [decision for decision in ordered if id(decision) not in keep_ids]
+    dropped_ids = {id(decision) for decision in dropped}
+    effective = tuple(
+        replace(
+            decision,
+            outcome="rejected",
+            rule="segment_cut_cap",
+            reason=f"segment_cut_cap: kept {detail}",
+        )
+        if id(decision) in dropped_ids
+        else decision
+        for decision in decisions
+    )
+    report = {
+        "limit": limit,
+        "kept": [
+            [decision.candidate.left_frame, decision.candidate.right_frame] for decision in keep
+        ],
+        "dropped": [
+            {
+                "left": decision.candidate.left_frame,
+                "right": decision.candidate.right_frame,
+                "left_number": decision.candidate.evidence.get("left_number"),
+                "right_number": decision.candidate.evidence.get("right_number"),
+                "reason": detail,
+            }
+            for decision in dropped
+        ],
+    }
+    return effective, report
 
 
 def analyze_segment_consistency(
@@ -376,9 +561,48 @@ class ConsistencyContext:
 
         segment = segment_from_rows(rows)
         frames = {o.frame_idx for o in segment.observations}
+        policy = self.arbiter.policy
 
         def subset(values):
             return {f: v for f, v in values.items() if f in frames} if values is not None else None
+
+        numbers = subset(self.number_readings)
+        prefilter: dict[str, Any] | None = None
+        if (
+            policy.prefer_consistency_split
+            and self.team_posteriors is None
+            and self.team_model is not None
+        ):
+            # Prefilter before any garment observation exists.  Building one
+            # garment per observation is the expensive part of this pass; a
+            # segment without two supported numbers cannot justify it.
+            if numbers is None and self.jersey_extractor is not None:
+                numbers = {}
+                for observation in segment.observations:
+                    crop = self.crops.get(observation.frame_idx)
+                    if crop is not None:
+                        numbers[observation.frame_idx] = self.jersey_extractor.extract(
+                            _body_rgb(crop)
+                        )
+            prefilter = number_evidence_prefilter(numbers or {}, policy)
+            if prefilter["status"] == "skipped":
+                self.audits[segment.segment_id] = {
+                    "version": "segment-consistency-v1",
+                    "source_segment_id": segment.segment_id,
+                    "status": "unchanged",
+                    "policy_sha256": policy.sha256(),
+                    "policy": policy.to_dict(),
+                    "evidence": asdict(neutral_consistency_result(segment)),
+                    "decisions": [],
+                    "children": [
+                        [
+                            segment.observations[0].frame_idx,
+                            segment.observations[-1].frame_idx,
+                        ]
+                    ],
+                    "prefilter": prefilter,
+                }
+                return [rows]
 
         result = analyze_segment_consistency(
             segment,
@@ -387,9 +611,9 @@ class ConsistencyContext:
             drift_scores=subset(self.drift),
             team_model=self.team_model,
             team_posteriors=subset(self.team_posteriors),
-            number_readings=subset(self.number_readings),
+            number_readings=numbers,
             jersey_extractor=self.jersey_extractor,
-            policy=self.arbiter.policy,
+            policy=policy,
         )
         decisions = self.arbiter.arbitrate(
             split_candidate_from_consistency(
@@ -397,6 +621,9 @@ class ConsistencyContext:
             )
             for c in result.candidates
         )
+        cut_cap = None
+        if policy.prefer_consistency_split:
+            decisions, cut_cap = apply_segment_cut_cap(decisions, policy)
         status = "unchanged"
         children = [rows]
         accepted = [d for d in decisions if d.outcome == "accepted"]
@@ -450,7 +677,7 @@ class ConsistencyContext:
             ]
             children = split_track_observations(rows, cuts)
             status = "split"
-        self.audits[segment.segment_id] = {
+        audit = {
             "version": "segment-consistency-v1",
             "source_segment_id": segment.segment_id,
             "status": status,
@@ -460,4 +687,9 @@ class ConsistencyContext:
             "decisions": [asdict(d) for d in decisions],
             "children": [[child[0]["frame_idx"], child[-1]["frame_idx"]] for child in children],
         }
+        if prefilter is not None:
+            audit["prefilter"] = prefilter
+        if cut_cap is not None:
+            audit["cut_cap"] = cut_cap
+        self.audits[segment.segment_id] = audit
         return children

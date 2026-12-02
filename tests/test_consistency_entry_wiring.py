@@ -211,7 +211,7 @@ def test_gate_off_never_constructs_a_context(tmp_path, monkeypatch):
     assert "consistency" not in manifest
 
 
-def test_prefer_consistency_split_splits_and_records_inputs(tmp_path, monkeypatch):
+def test_prefer_consistency_split_rejects_oscillation_and_records_inputs(tmp_path, monkeypatch):
     policy = SwitchPolicy(prefer_consistency_split=True)
     segments, manifest, clip = _load(
         tmp_path,
@@ -221,7 +221,8 @@ def test_prefer_consistency_split_splits_and_records_inputs(tmp_path, monkeypatc
         policy=policy,
         ocr=_SideNumberOCR(),
     )
-    assert _spans(segments) == [(0, 39), (40, 79), (80, 119)]
+    # 27 -> 15 -> 27 is an oscillation: the returning jersey must not be cut.
+    assert _spans(segments) == [(0, 119)]
     assert manifest["transition_segments"] == []
 
     consistency = manifest["consistency"]
@@ -239,9 +240,12 @@ def test_prefer_consistency_split_splits_and_records_inputs(tmp_path, monkeypatc
     audits = manifest["track_splits"][0]["consistency_audits"]
     assert len(audits) == 1
     audit = next(iter(audits.values()))
-    assert audit["status"] == "split"
+    assert audit["status"] == "unchanged"
     assert audit["policy_sha256"] == policy.sha256()
-    assert audit["children"] == [[0, 39], [40, 79], [80, 119]]
+    assert audit["children"] == [[0, 119]]
+    assert any(
+        "number_oscillation_rejected" in decision["reason"] for decision in audit["decisions"]
+    )
     assert manifest["track_splits"][0]["subsegments"][0]["segment_consistency"] == audit
 
 

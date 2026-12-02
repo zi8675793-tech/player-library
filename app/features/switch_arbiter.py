@@ -60,7 +60,7 @@ class SwitchPolicy:
     """The single L2 arbitration policy.  Kept free of annotations and data paths."""
 
     name: str = "l2-canonical"
-    version: str = "2026-12-02-consistency-semantic-sides"
+    version: str = "2026-12-02-number-evidence-hardening"
     min_split_score: float = 1.0
     min_merge_score: float = 0.8
     min_side_appearance_cosine: float = 0.30
@@ -69,12 +69,14 @@ class SwitchPolicy:
     min_consistency_support: int = 2
     prefer_consistency_split: bool = False
     min_side_semantic_support: int = 2
+    min_side_number_support: int = 3
     consistency_min_conflict_frames: int = 2
     consistency_min_conflict_fraction: float = 0.30
     consistency_drift_threshold: float = 0.75
     consistency_max_team_distance: float = 0.50
     consistency_min_number_confidence: float = 0.80
     consistency_min_dominant_support: int = 2
+    min_cut_spacing_frames: int = 200
     physical_teleport_max_gap_frames: int = 2
     physical_teleport_min_distance_px: float = 240.0
     physical_teleport_max_distance_px: float = 420.0
@@ -247,7 +249,11 @@ class SwitchArbiter:
             outcome: SwitchOutcome = "accepted" if accepted else "pending"
             side_reason = ""
             if self.policy.prefer_consistency_split:
-                from app.features.segment_consistency import FrameConsistency, boundary_side_support
+                from app.features.segment_consistency import (
+                    FrameConsistency,
+                    boundary_side_support,
+                    number_side_evidence,
+                )
 
                 raw = tuple(FrameConsistency(**frame) for frame in frames)
                 run = tuple(f for f in raw if f.frame_idx in conflict_frames)
@@ -267,11 +273,51 @@ class SwitchArbiter:
                     min(conflict_frames) > raw[0].frame_idx
                     and max(conflict_frames) < raw[-1].frame_idx
                 )
+                left_numbers, right_numbers = number_side_evidence(
+                    raw, candidate.left_frame, candidate.right_frame, self.policy
+                )
+                shared_numbers = sorted(set(left_numbers.numbers) & set(right_numbers.numbers))
+                number_class = (
+                    left_number is not None
+                    and right_number is not None
+                    and left_number != right_number
+                ) or (
+                    left_numbers.dominant is not None
+                    and right_numbers.dominant is not None
+                    and left_numbers.dominant != right_numbers.dominant
+                )
                 if not semantic:
                     # Drift alone is tracker evidence, not a person hand-off.
                     # It may motivate head/tail trimming, never a split request.
                     outcome = "rejected"
                     side_reason = "drift_only_no_semantic_support; "
+                elif same_number:
+                    # The strict same-number veto survives the number evidence
+                    # hardening: one jersey cannot be two people.
+                    outcome = "pending"
+                    side_reason = "same_number_veto; "
+                elif shared_numbers:
+                    # A jersey number that returns on the other side of the cut
+                    # is an OCR oscillation, not a hand-off.  Hard-cutting it
+                    # would turn one jersey into several identities.
+                    outcome = "rejected"
+                    side_reason = (
+                        "number_oscillation_rejected: "
+                        f"numbers {shared_numbers} appear on both sides; "
+                    )
+                elif number_class and (
+                    min(left_numbers.support, right_numbers.support)
+                    < self.policy.min_side_number_support
+                ):
+                    # A number-class cut needs real votes on both sides.  Thin
+                    # evidence is rejected, not deferred: deferring would hold
+                    # the whole segment forever on a single noisy reading.
+                    outcome = "rejected"
+                    side_reason = (
+                        "insufficient_number_support: "
+                        f"{left_numbers.support}/{right_numbers.support} strong frames "
+                        f"< {self.policy.min_side_number_support}; "
+                    )
                 elif not internal:
                     # A one-sided boundary is an edge conflict: trimming, not a
                     # hard cut, is the only admissible action.
