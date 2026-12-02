@@ -1,6 +1,6 @@
 # GSW–HOU 十片段独立试跑
 
-> 状态：evidence｜日期：2026-12-02｜运行准备中；不代表效果验收。
+> 状态：evidence｜日期：2026-12-02｜远程六项预检 PASS，顺序摄入中；后台回传已启动，效果未验收。
 
 ## 输入与固定配置
 
@@ -45,8 +45,12 @@ python run_py310_module.py show_gallery \
 
 用户要求在一小时后自动拉回。`scripts/run_gswhou_pilot_remote.sh` 顺序调用原生预检、摄入、统一图库构建和查看器，各阶段归档；失败也归档并留下 `stage.txt=failed`。`scripts/gswhou_auto_pull.py` 由本机 LaunchAgent 启动，聊天结束后仍执行：每两分钟尝试回传，完成后先校验冻结文件指纹、SQLite integrity/FK，再保留一小时末的补拉。未完成的数据库不直接同步为正式产物，而是使用 SQLite 在线备份单独留在 `checkpoints/`。本机须开机联网。
 
-回传目录为 `var/gswhou-pilot/run-20261202T204747Z/`，状态为 `auto-pull-status.json`，成功凭证为 `return-verification.json`，交接为 `handoff.txt`。没有成功凭证时不得把半成品当作完整图库。无需 GPT 继续轮询。
+回传入口为 `var/gswhou-pilot/run-20261202T204747Z/returned/`（实际存放在本机 `~/.local/share/gswhou-pilot/run-20261202T204747Z/`，避免后台解释器在 Documents 的虚拟环境启动阻塞），状态为 `auto-pull-status.json`，成功凭证为 `return-verification.json`，交接为 `handoff.txt`。没有成功凭证时不得把半成品当作完整图库。无需 GPT 继续轮询。
 
 ## 交付口径
 
 本场没有独立身份真值，不报身份准确率或目标可见时长覆盖。交付保留机器归人覆盖、档案数、物理/号码冲突、固定抽样画面复核与未复核范围；局部抽样无法证明整个图库纯净。最终数字、完整 commit、测试结果、回传清单与续跑入口以运行目录的 `handoff.txt` 及本页追加记录为准。
+
+## 已验证交接
+
+远程推理 bundle commit `0349990a6e057b2ce370f954e40d46c5bbe9e007`，10/10 跟踪完成，视频指纹核对、六项 preflight 全 PASS。单进程原生摄入已启动，尚未产出完整图库。针对测试 **94 passed**，ruff、默认值校验、文档链接和远程脚本语法校验通过。回传进程由本机独立 LaunchAgent 启动，2026-12-02 21:02:08 UTC 起运行一小时；首次自动取回 preflight 和一致性 SQLite 在线备份已实测成功。未完成的效果不计入当前基准。
