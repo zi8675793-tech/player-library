@@ -69,6 +69,10 @@ class ConsistencyCandidate:
     frames: tuple[FrameConsistency, ...]
     left_number: int | None = None
     right_number: int | None = None
+    left_support_frames: int = 0
+    right_support_frames: int = 0
+    left_self_consistent: bool = False
+    right_self_consistent: bool = False
 
 
 @dataclass(frozen=True)
@@ -103,6 +107,51 @@ def _dominant(votes: Counter, policy: SwitchPolicy) -> int | None:
     if len(leaders) > 1 and leaders[0][1] == leaders[1][1]:
         return None
     return leaders[0][0]
+
+
+def boundary_side_support(
+    frames: tuple[FrameConsistency, ...],
+    left: int,
+    right: int,
+) -> tuple[tuple[int, bool, int | None, int | None], ...]:
+    """Count observed semantic support in the adjacent runs, never across a conflict.
+
+    Unknown frames are neutral and do not count as support. A side containing
+    contradictory strong team or number readings is not self-consistent; no
+    majority vote is allowed to conceal a second person on that side.
+    """
+    split = next(i for i, f in enumerate(frames) if f.frame_idx == right)
+    parts = []
+    for indexes in (range(split - 1, -1, -1), range(split, len(frames))):
+        part = []
+        for i in indexes:
+            if part and frames[i].conflict != part[-1].conflict:
+                break
+            part.append(frames[i])
+        teams = [
+            int(f.team_posterior[1] > f.team_posterior[0])
+            for f in part
+            if f.team_posterior is not None and f.team_posterior[0] != f.team_posterior[1]
+        ]
+        numbers = [f.number for f in part if f.number is not None]
+        consistent = bool(teams or numbers) and len(set(teams)) <= 1 and len(set(numbers)) <= 1
+        support = len(
+            {
+                f.frame_idx
+                for f in part
+                if f.number is not None
+                or (f.team_posterior is not None and f.team_posterior[0] != f.team_posterior[1])
+            }
+        )
+        parts.append(
+            (
+                support,
+                consistent,
+                teams[0] if teams and len(set(teams)) == 1 else None,
+                numbers[0] if numbers and len(set(numbers)) == 1 else None,
+            )
+        )
+    return tuple(parts)
 
 
 def analyze_segment_consistency(
@@ -273,6 +322,11 @@ def analyze_segment_consistency(
                         if start and right == frames[start]
                         else (run, evidence[stop:])
                     )
+                    sides = (
+                        boundary_side_support(tuple(evidence), left, right)
+                        if usable
+                        else ((0, False, None, None), (0, False, None, None))
+                    )
                     candidates[left, right] = ConsistencyCandidate(
                         left,
                         right,
@@ -283,6 +337,10 @@ def analyze_segment_consistency(
                         tuple(evidence),
                         number_vote(left_side),
                         number_vote(right_side),
+                        sides[0][0],
+                        sides[1][0],
+                        sides[0][1],
+                        sides[1][1],
                     )
             start = stop
     return ConsistencyResult(
@@ -331,7 +389,9 @@ class ConsistencyContext:
         )
         status = "unchanged"
         children = [rows]
-        if decisions and any(d.outcome != "accepted" for d in decisions):
+        accepted = [d for d in decisions if d.outcome == "accepted"]
+        prefer_split = self.arbiter.policy.prefer_consistency_split and bool(accepted)
+        if decisions and any(d.outcome != "accepted" for d in decisions) and not prefer_split:
             status = "pending"
             self.pending_segment_ids.add(segment.segment_id)
         elif decisions:
@@ -348,10 +408,22 @@ class ConsistencyContext:
                     0,
                     reason="within_segment_consistency",
                 )
-                for c in (d.candidate for d in decisions)
+                for c in (d.candidate for d in accepted)
             ]
             children = split_track_observations(rows, cuts)
             status = "split"
+            if prefer_split:
+                # Unresolved evidence defers only the child that contains it;
+                # it cannot cancel an independently supported internal split.
+                unresolved = {
+                    f
+                    for d in decisions
+                    if d.outcome != "accepted"
+                    for f in d.candidate.evidence["conflict_frames"]
+                }
+                for child in children:
+                    if any(r["frame_idx"] in unresolved for r in child):
+                        self.pending_segment_ids.add(segment_from_rows(child).segment_id)
         self.audits[segment.segment_id] = {
             "version": "segment-consistency-v1",
             "source_segment_id": segment.segment_id,

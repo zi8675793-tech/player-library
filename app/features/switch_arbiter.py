@@ -60,13 +60,15 @@ class SwitchPolicy:
     """The single L2 arbitration policy.  Kept free of annotations and data paths."""
 
     name: str = "l2-canonical"
-    version: str = "2026-12-02-consistency-1ap"
+    version: str = "2026-12-02-consistency-split-preference"
     min_split_score: float = 1.0
     min_merge_score: float = 0.8
     min_side_appearance_cosine: float = 0.30
     min_number_support: int = 2
     min_number_source: float = 0.5
     min_consistency_support: int = 2
+    prefer_consistency_split: bool = False
+    min_side_conflict_support: int = 2
     consistency_min_conflict_frames: int = 2
     consistency_min_conflict_fraction: float = 0.30
     consistency_drift_threshold: float = 0.75
@@ -242,12 +244,42 @@ class SwitchArbiter:
                 and support >= self.policy.min_consistency_support
                 and candidate.score >= self.policy.min_split_score
             )
+            side_reason = ""
+            if self.policy.prefer_consistency_split:
+                from app.features.segment_consistency import FrameConsistency, boundary_side_support
+
+                raw = tuple(FrameConsistency(**frame) for frame in frames)
+                internal = bool(raw and conflict_frames) and (
+                    min(conflict_frames) > raw[0].frame_idx
+                    and max(conflict_frames) < raw[-1].frame_idx
+                )
+                if internal and evidence.get("consistency_boundary_usable", False):
+                    left, right = boundary_side_support(
+                        raw, candidate.left_frame, candidate.right_frame
+                    )
+                    different = any(
+                        a is not None and b is not None and a != b
+                        for a, b in zip(left[2:], right[2:], strict=True)
+                    )
+                    accepted = (
+                        not same_number
+                        and sustained
+                        and different
+                        and min(left[0], right[0]) >= self.policy.min_side_conflict_support
+                        and left[1]
+                        and right[1]
+                        and candidate.score >= self.policy.min_split_score
+                    )
+                    side_reason = (
+                        f"side_support={left[0]}/{right[0]}, self_consistent={left[1]}/{right[1]}; "
+                    )
             return SwitchDecision(
                 candidate,
                 "accepted" if accepted else "pending",
                 "within_segment_consistency",
                 f"conflict_frames={count}/{len(frames)}, consecutive={longest}, "
                 f"support={support}, same_number={same_number}; "
+                f"{side_reason}"
                 "unaccepted consistency proposals defer the whole segment",
             )
         if app_cos >= self.policy.min_side_appearance_cosine and role_separation:

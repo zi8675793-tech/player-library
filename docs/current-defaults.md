@@ -82,6 +82,7 @@
 | `soft_jersey_veto` | False | `app/identity/matching.py` |
 | `state_aware_team_rules` | False | `app/identity/matching.py` |
 | `team_model` | None | `app/identity/matching.py` |
+| `include_block_reasons` | False | `app/identity/matching.py` |
 
 
 ## 5. 唯一运行档案（canonical profile）
@@ -121,13 +122,15 @@
 | 参数 | 当前值 | 来源 |
 |---|---|---|
 | `name` | `l2-canonical` | `app/features/switch_arbiter.py` |
-| `version` | `2026-12-02-consistency-1ap` | `app/features/switch_arbiter.py` |
+| `version` | `2026-12-02-consistency-split-preference` | `app/features/switch_arbiter.py` |
 | `min_split_score` | 1 | `app/features/switch_arbiter.py` |
 | `min_merge_score` | 0.8 | `app/features/switch_arbiter.py` |
 | `min_side_appearance_cosine` | 0.3 | `app/features/switch_arbiter.py` |
 | `min_number_support` | 2 | `app/features/switch_arbiter.py` |
 | `min_number_source` | 0.5 | `app/features/switch_arbiter.py` |
 | `min_consistency_support` | 2 | `app/features/switch_arbiter.py` |
+| `prefer_consistency_split` | False | `app/features/switch_arbiter.py` |
+| `min_side_conflict_support` | 2 | `app/features/switch_arbiter.py` |
 | `consistency_min_conflict_frames` | 2 | `app/features/switch_arbiter.py` |
 | `consistency_min_conflict_fraction` | 0.3 | `app/features/switch_arbiter.py` |
 | `consistency_drift_threshold` | 0.75 | `app/features/switch_arbiter.py` |
@@ -145,7 +148,7 @@
 | `witness_min_gap_s` | 3 | `app/features/switch_arbiter.py` |
 | `allow_appearance_only_split` | False | `app/features/switch_arbiter.py` |
 | `allow_stitch_without_team` | False | `app/features/switch_arbiter.py` |
-| `policy_sha256` | `a2a54cabfd6653f041e4551b10d986b5e8d74218b912aa0cbd2d3ee83e59458c` | `app/features/switch_arbiter.py` |
+| `policy_sha256` | `9d3725ee4d3df362bada173ec0b5d5b3497c6ea5e6fa015ba12876da33699214` | `app/features/switch_arbiter.py` |
 
 
 ## 7. 存储
