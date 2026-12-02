@@ -872,6 +872,8 @@ def split_track_observations(
     change_points: list[ChangePoint],
     *,
     trim_context: Any = None,
+    consistency_gate: bool = False,
+    consistency_context: Any = None,
 ) -> list[list[dict[str, Any]]]:
     """Split a track's observation rows according to validated change points.
 
@@ -886,12 +888,22 @@ def split_track_observations(
         change_points: List of validated ChangePoint instances.
 
     Returns:
-        Non-empty child observation lists. Without trim_context all rows are
+        Non-empty child observation lists. The opt-in consistency gate applies
+        to every proposed child, including an uncut track. Its explicit context
+        records audits and pending IDs; the caller must register those IDs with
+        the matcher before assigning any children (as for trim_context).
+        Without trim_context all rows are
         conserved. With it, only accepted-cut children have rejected head/tail
         rows removed; a wholly rejected child stays intact and is registered
         pending in the context. The caller must register pending IDs and bind
         context.audits to its dual-stream operation before persisting children.
     """
+    if consistency_gate:
+        if consistency_context is None:
+            raise ValueError("consistency_gate requires an explicit consistency_context")
+        proposed = split_track_observations(rows, change_points, trim_context=trim_context)
+        return [child for sub in proposed for child in consistency_context.apply(sub)]
+
     if not change_points:
         return [rows]
 
