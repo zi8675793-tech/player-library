@@ -42,6 +42,39 @@ class JerseyNumberPrediction:
     raw_text: str | None = None
 
 
+@dataclass(frozen=True)
+class JerseyDigitEvidence:
+    """Optional raw OCR sidecar; never changes the frozen prediction contract.
+
+    Digit confidences must come from individually decoded digit tokens. An empty
+    tuple means the backend cannot expose them, not that all digits are certain.
+    ``raw_score`` includes EOS and is intentionally separate from P(correct).
+    """
+
+    raw_text: str
+    raw_score: float
+    digit_confidences: tuple[float, ...] = ()
+
+
+def digit_confidences_from_tokens(
+    tokens: Sequence[str], probabilities: Sequence[float], text: str
+) -> tuple[float, ...]:
+    """Keep genuine per-digit probabilities; do not split a multi-digit token."""
+    if len(tokens) != len(probabilities):
+        return ()
+    parts = [
+        (token.strip(), float(p))
+        for token, p in zip(tokens, probabilities, strict=True)
+        if token.strip()
+    ]
+    if "".join(token for token, _ in parts) != text or any(
+        len(token) != 1 or token not in "0123456789" or not math.isfinite(p) or not 0 <= p <= 1
+        for token, p in parts
+    ):
+        return ()
+    return tuple(p for _, p in parts)
+
+
 class OCRReader(Protocol):
     def readtext(self, image: np.ndarray, **kwargs: object) -> list: ...
 

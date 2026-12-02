@@ -13,8 +13,15 @@ accept it with support and side evidence.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+import math
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+import numpy as np
+
+if TYPE_CHECKING:
+    from app.features.ocr_track_calibration import TrackCalibration
 
 
 @dataclass(frozen=True)
@@ -25,6 +32,79 @@ class NumberReading:
     number: int | None
     confidence: float = 0.0
     raw_text: str | None = None
+    legible: bool = True
+    digit_confidences: tuple[float, ...] = ()
+    raw_score: float | None = None
+
+
+def number_region_legible(image: np.ndarray) -> bool:
+    """Pre-OCR glyph proposal gate, not a learned legibility classifier.
+
+    Sharpness alone admits a blank jersey or wordmark. Require one or two tall,
+    central, contrasting components at plausible digit size in the torso too.
+    Callers with a trained legibility detector can supply it instead. OCR NaN and
+    weak digit evidence are still rejected after this deliberately cheap gate.
+    """
+    import cv2
+
+    from app.features.jersey_number import prepare_jersey_torso_roi
+
+    roi = prepare_jersey_torso_roi(image)
+    if roi is None:
+        return False
+    gray = cv2.cvtColor(roi, cv2.COLOR_RGB2GRAY)
+    h, w = gray.shape
+    if min(h, w) < 8 or float(gray.std()) < 12:
+        return False
+    _, mask = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    for binary in (mask, 255 - mask):
+        count, _, stats, _ = cv2.connectedComponentsWithStats(binary)
+        glyphs = []
+        for x, y, width, height, area in stats[1:count]:
+            if (
+                0.28 * h <= height <= 0.90 * h
+                and 0.04 * w <= width <= 0.45 * w
+                and 0.08 <= width / height <= 0.95
+                and 0.12 <= area / (width * height) <= 0.95
+                and x > 0
+                and x + width < w
+                and y > 0
+                and y + height < h
+                and 0.2 * w <= x + width / 2 <= 0.8 * w
+            ):
+                glyphs.append((x, y, width, height))
+        if 1 <= len(glyphs) <= 2:
+            return True
+    return False
+
+
+def select_legible_keyframes(
+    frames: Iterable[tuple[int, np.ndarray]],
+    *,
+    legibility: Callable[[np.ndarray], bool] | None = None,
+) -> list[tuple[int, np.ndarray]]:
+    """Drop unreadable frames before OCR; never insert zero-confidence votes."""
+    gate = legibility or number_region_legible
+    return [(frame, image) for frame, image in frames if gate(image)]
+
+
+def reading_is_legible(reading: NumberReading, min_digit_confidence: float = 0.5) -> bool:
+    """Weak/missing leading digits and partial raw-text decodes are abstentions."""
+    if not reading.legible or reading.number is None or not 1 <= reading.number <= 99:
+        return False
+    if not math.isfinite(reading.confidence) or not 0 <= reading.confidence <= 1:
+        return False
+    if reading.raw_score is not None and (
+        not math.isfinite(reading.raw_score) or not 0 < reading.raw_score <= 1
+    ):
+        return False
+    if reading.raw_text is not None and reading.raw_text.strip() != str(reading.number):
+        return False
+    digits = reading.digit_confidences
+    return not digits or (
+        len(digits) == len(str(reading.number))
+        and all(math.isfinite(p) and min_digit_confidence <= p <= 1 for p in digits)
+    )
 
 
 @dataclass(frozen=True)
@@ -59,11 +139,17 @@ class NumberSwitch:
 def _valid_readings(readings: Iterable[NumberReading]) -> list[NumberReading]:
     by_frame: dict[int, NumberReading] = {}
     for reading in readings:
-        if reading.number is None or not 1 <= int(reading.number) <= 99:
+        if not reading_is_legible(reading):
             # 0 is a common "no decode" placeholder in OCR backends, never a jersey.
             continue
         previous = by_frame.get(reading.frame)
-        if previous is None or reading.confidence > previous.confidence:
+        rank = reading.raw_score if reading.raw_score is not None else reading.confidence
+        previous_rank = (
+            (previous.raw_score if previous.raw_score is not None else previous.confidence)
+            if previous is not None
+            else -1.0
+        )
+        if previous is None or rank > previous_rank:
             by_frame[reading.frame] = reading
     return [by_frame[frame] for frame in sorted(by_frame)]
 
@@ -88,16 +174,16 @@ def _dominant(readings: Sequence[NumberReading]) -> tuple[int | None, int, int, 
 
 
 def _looks_like_truncated_digit(left: int, right: int) -> bool:
-    """A one-digit read that is the suffix of the other side is usually a clipped number.
+    """A one-digit prefix/suffix of the other side may be a clipped number.
 
     ``17 -> 7`` is far more often a truncated ``17`` than a real jersey change, and
     accepting it would split one player in two.  The guard is deliberately
     conservative; a genuine 7 -> 17 change must be corroborated elsewhere.
     """
     if left < 10 <= right:
-        return right % 10 == left
+        return str(left) in (str(right)[0], str(right)[-1])
     if right < 10 <= left:
-        return left % 10 == right
+        return str(right) in (str(left)[0], str(left)[-1])
     return False
 
 
@@ -131,6 +217,7 @@ def detect_number_switches(
     min_side_confidence: float = 0.15,
     max_boundary_gap_frames: int = 120,
     min_switch_separation: int = 15,
+    calibration: TrackCalibration | None = None,
 ) -> list[NumberSwitch]:
     """Propose stable number changes without requiring any spatial change point.
 
@@ -164,8 +251,15 @@ def detect_number_switches(
         boundary_gap = min(right_frames) - max(left_frames)
         if boundary_gap > max_boundary_gap_frames or boundary_gap < 0:
             continue
-        left_conf = sum(reading.confidence for reading in left) / len(left)
-        right_conf = sum(reading.confidence for reading in right) / len(right)
+        if calibration is not None:
+            left_track = calibration.read_track(left)
+            right_track = calibration.read_track(right)
+            if left_track.abstained or right_track.abstained:
+                continue
+            left_conf, right_conf = left_track.confidence, right_track.confidence
+        else:
+            left_conf = sum(reading.confidence for reading in left) / len(left)
+            right_conf = sum(reading.confidence for reading in right) / len(right)
         if min(left_conf, right_conf) < min_side_confidence:
             continue
         score = (
