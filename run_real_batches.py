@@ -839,6 +839,157 @@ def _post_l1a_stitch_standalone(
     return segments, standalone_short_ids, ledger
 
 
+CONSISTENCY_CROP_SOURCE = (
+    "in-memory per-observation RGB body crops decoded from the source video "
+    "(the same crop pool used for change-point detection)"
+)
+
+
+def _consistency_crop_inputs(
+    candidates: Sequence[tuple[float, int, np.ndarray, Sequence[float], int]],
+    rows: Sequence[dict[str, Any]],
+) -> dict[int, np.ndarray]:
+    """One RGB body crop per observation row, reused from the decoded video pass.
+
+    Change-point detection already decoded and cut a crop for every usable
+    observation; the consistency context consumes exactly those pixels instead
+    of decoding the source video a second time.  Missing frames stay unknown,
+    which the consistency analyzer treats as neutral.
+    """
+    frames = {row["frame_idx"] for row in rows}
+    crops: dict[int, np.ndarray] = {}
+    for quality, frame_idx, bgr, _bbox, _bucket in candidates:
+        if quality <= 0 or frame_idx not in frames or frame_idx in crops:
+            continue
+        crops[frame_idx] = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+    return crops
+
+
+def _crop_source_sha256(crops: dict[int, np.ndarray]) -> str:
+    """Digest the exact crop pixels and frame keys that fed the context."""
+    digest = hashlib.sha256()
+    for frame_idx in sorted(crops):
+        image = np.ascontiguousarray(crops[frame_idx], dtype=np.uint8)
+        digest.update(f"{frame_idx}:{image.shape}:".encode())
+        digest.update(image.tobytes())
+    return digest.hexdigest()
+
+
+def _build_consistency_context(
+    rows: Sequence[dict[str, Any]],
+    crops: dict[int, np.ndarray],
+    *,
+    policy: SwitchPolicy,
+    team_model: MatchTeamModel | None,
+    jersey_extractor: JerseyNumberExtractor,
+):
+    """Build the opt-in consistency context plus its manifest provenance.
+
+    Drift scores come from ``PLAYER_LIBRARY_SEGMENT_TRIM_SCORES`` through the
+    same validated loader as ``TrimContext.from_environment``; the team model
+    and jersey extractor are the instances already loaded for this run; the
+    arbiter is the one policy this run selected.
+    """
+    from app.features.segment_consistency import ConsistencyContext
+    from app.features.segment_trim import TrimContext
+
+    trim = TrimContext.from_environment(rows)
+    drift = {} if trim is None else dict(trim.drift)
+    context = ConsistencyContext(
+        crops=dict(crops),
+        drift=drift,
+        team_model=team_model,
+        jersey_extractor=jersey_extractor,
+        arbiter=SwitchArbiter(policy),
+    )
+    provenance = {
+        "track_id": int(rows[0]["track_id"]),
+        "crop_source": CONSISTENCY_CROP_SOURCE,
+        "crops_sha256": _crop_source_sha256(crops),
+        "crop_frames": len(crops),
+        "drift_source_sha256": None if trim is None else trim.source_sha256,
+        "drift_frames": len(drift),
+    }
+    return context, provenance
+
+
+def _consistency_audits(manifest: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Every gate audit exactly once; conflicting reuse of a segment id is fatal."""
+    audits: dict[str, dict[str, Any]] = {}
+    for entry in manifest.get("track_splits", ()):
+        for segment_id, audit in entry.get("consistency_audits", {}).items():
+            previous = audits.get(segment_id)
+            if previous is not None and previous != audit:
+                raise ValueError("Conflicting consistency audit for one segment")
+            audits[segment_id] = audit
+    return audits
+
+
+def bind_consistency_audits(connection, match_id: str, audits: dict[str, dict[str, Any]]) -> None:
+    """Bind every consistency audit as an immutable dual-stream operation.
+
+    Mirrors ``TrimAuditExtractor``: the caller supplies the open transaction,
+    identical replays are idempotent, and changed evidence is a conflict.
+    """
+    from app.storage.dual_stream import find_dual_stream_operation, put_dual_stream_operation
+    from app.storage.repositories import StorageConflict
+
+    for segment_id, audit in audits.items():
+        request_id = f"segment-consistency:{segment_id}"
+        # Normalize tuples to the JSON form the replay will read back.
+        payload = json.loads(json.dumps({"segment_consistency": audit}, allow_nan=False))
+        digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+        previous = find_dual_stream_operation(connection, match_id, request_id=request_id)
+        if previous is not None and previous["payload"] != payload:
+            raise StorageConflict(f"Immutable segment consistency audit changed: {segment_id}")
+        put_dual_stream_operation(
+            connection,
+            match_id,
+            request_id,
+            digest,
+            payload,
+            {"segment_id": segment_id, "status": audit["status"]},
+        )
+
+
+class ConsistencyAuditExtractor:
+    """Decorate extraction with the gate's immutable audits in one transaction.
+
+    Extraction runs inside the workflow transaction, so binding the audits from
+    the first extracted segment keeps them atomic with the new evidence.  The
+    constructor still checks prior bindings so replay cannot silently swap them.
+    """
+
+    def __init__(self, extractor, connection, *, match_id: str, audits: dict[str, dict]):
+        from app.storage.dual_stream import find_dual_stream_operation
+        from app.storage.repositories import StorageConflict
+
+        self._extractor = extractor
+        self._connection = connection
+        self._match_id = match_id
+        self._payload = json.loads(json.dumps({"segment_consistency": audits}, allow_nan=False))
+        self._bound = False
+        for segment_id, audit in self._payload["segment_consistency"].items():
+            previous = find_dual_stream_operation(
+                connection, match_id, request_id=f"segment-consistency:{segment_id}"
+            )
+            if previous is not None and previous["payload"] != {"segment_consistency": audit}:
+                raise StorageConflict(f"Immutable segment consistency audit changed: {segment_id}")
+
+    def __getattr__(self, name):
+        return getattr(self._extractor, name)
+
+    def extract(self, segment):
+        feature = self._extractor.extract(segment)
+        if not self._bound:
+            # The workflow has opened its transaction and ensured the match.
+            bind_consistency_audits(
+                self._connection, self._match_id, self._payload["segment_consistency"]
+            )
+            self._bound = True
+        return feature
+
+
 def load_clip(
     clip: str,
     run_dir: Path,
@@ -856,6 +1007,7 @@ def load_clip(
     promote_pending_boundaries: bool = False,
     stitch_after_l1a: bool = False,
     number_timeline_extractor: JerseyNumberExtractor | None = None,
+    consistency_gate: bool = False,
 ):
     tracks_path = INPUT / "track" / clip / "tracks.jsonl"
     meta_path = INPUT / "track" / clip / "video_meta.json"
@@ -1487,15 +1639,38 @@ def load_clip(
                 )
 
     segment_semantics: dict[str, list[dict]] = {}
+    consistency_ledger: list[dict] = []
+    consistency_policy = switch_policy or SwitchPolicy()
     for track, rows in eligible.items():
         if track in oscillation_deferred or track in gta_deferred:
             continue
         change_points = per_track_cps[track]
+        consistency_context = None
+        consistency_inputs = None
+        if consistency_gate:
+            consistency_context, consistency_inputs = _build_consistency_context(
+                rows,
+                _consistency_crop_inputs(all_candidates.get(track, ()), rows),
+                policy=consistency_policy,
+                team_model=team_model,
+                jersey_extractor=jersey_extractor,
+            )
         if change_points:
             from app.features.segment_trim import TrimContext
 
             trim_context = TrimContext.from_environment(rows)
-            sub_row_lists = split_track_observations(rows, change_points, trim_context=trim_context)
+            if consistency_gate:
+                sub_row_lists = split_track_observations(
+                    rows,
+                    change_points,
+                    trim_context=trim_context,
+                    consistency_gate=True,
+                    consistency_context=consistency_context,
+                )
+            else:
+                sub_row_lists = split_track_observations(
+                    rows, change_points, trim_context=trim_context
+                )
             subs_meta = []
             for sub in sub_row_lists:
                 s0, s1 = sub[0]["frame_idx"], sub[-1]["frame_idx"]
@@ -1510,6 +1685,11 @@ def load_clip(
                 child_id = f"{clip}_{track}_{s0}"
                 if trim_context is not None and child_id in trim_context.pending_segment_ids:
                     role = "transition"
+                if (
+                    consistency_context is not None
+                    and child_id in consistency_context.pending_segment_ids
+                ):
+                    role = "transition"
                 subs_meta.append(
                     {
                         "start_frame": s0,
@@ -1521,6 +1701,12 @@ def load_clip(
                             if trim_context is not None and child_id in trim_context.audits
                             else {}
                         ),
+                        **(
+                            {"segment_consistency": consistency_context.audits[child_id]}
+                            if consistency_context is not None
+                            and child_id in consistency_context.audits
+                            else {}
+                        ),
                     }
                 )
             split_ledger.append(
@@ -1529,6 +1715,50 @@ def load_clip(
                     "detection_sample_frames": per_track_detection_frames[track],
                     "change_points": change_points,
                     "subsegments": subs_meta,
+                    **(
+                        {"consistency_audits": dict(consistency_context.audits)}
+                        if consistency_context is not None
+                        else {}
+                    ),
+                }
+            )
+        elif consistency_gate:
+            sub_row_lists = split_track_observations(
+                rows,
+                [],
+                consistency_gate=True,
+                consistency_context=consistency_context,
+            )
+            subs_meta = []
+            for sub in sub_row_lists:
+                s0, s1 = sub[0]["frame_idx"], sub[-1]["frame_idx"]
+                child_id = f"{clip}_{track}_{s0}"
+                subs_meta.append(
+                    {
+                        "start_frame": s0,
+                        "end_frame": s1,
+                        "observation_count": len(sub),
+                        "role": (
+                            "transition"
+                            if child_id in consistency_context.pending_segment_ids
+                            else "side"
+                        ),
+                        # A split parent's audit stays on the track-level map; only
+                        # an undecided child carries its own audit entry.
+                        **(
+                            {"segment_consistency": consistency_context.audits[child_id]}
+                            if child_id in consistency_context.audits
+                            else {}
+                        ),
+                    }
+                )
+            split_ledger.append(
+                {
+                    "track_id": track,
+                    "detection_sample_frames": per_track_detection_frames[track],
+                    "change_points": [],
+                    "subsegments": subs_meta,
+                    "consistency_audits": dict(consistency_context.audits),
                 }
             )
         else:
@@ -1541,6 +1771,12 @@ def load_clip(
                     "role": "side",
                 }
             ]
+        if consistency_inputs is not None:
+            consistency_inputs["pending_segment_ids"] = sorted(
+                consistency_context.pending_segment_ids
+            )
+            consistency_inputs["audited_segments"] = len(consistency_context.audits)
+            consistency_ledger.append(consistency_inputs)
 
         for sub_meta, sub_rows in zip(subs_meta, sub_row_lists, strict=True):
             sub_start_f = sub_rows[0]["frame_idx"]
@@ -1851,6 +2087,45 @@ def load_clip(
             "promote_pending_boundaries": promote_pending_boundaries,
             "pending_boundary_buffer_frames": PENDING_BOUNDARY_BUFFER_FRAMES,
             "tracks": switch_ledger,
+        }
+    prefer_consistency_split = bool(
+        switch_policy is not None and switch_policy.prefer_consistency_split
+    )
+    if consistency_gate or prefer_consistency_split:
+        policy = switch_policy or SwitchPolicy()
+        drift_shas = sorted(
+            {
+                entry["drift_source_sha256"]
+                for entry in consistency_ledger
+                if entry["drift_source_sha256"] is not None
+            }
+        )
+        manifest["consistency"] = {
+            "gate": consistency_gate,
+            "prefer_consistency_split": prefer_consistency_split,
+            "policy": {
+                "name": policy.name,
+                "version": policy.version,
+                "sha256": policy.sha256(),
+            },
+            "crop_source": CONSISTENCY_CROP_SOURCE,
+            "drift_source_sha256": (
+                None if not drift_shas else drift_shas[0] if len(drift_shas) == 1 else drift_shas
+            ),
+            "crops_sha256": (
+                hashlib.sha256(
+                    json.dumps(
+                        sorted(
+                            (entry["track_id"], entry["crops_sha256"])
+                            for entry in consistency_ledger
+                        ),
+                        separators=(",", ":"),
+                    ).encode()
+                ).hexdigest()
+                if consistency_ledger
+                else None
+            ),
+            "tracks": consistency_ledger,
         }
     dump(run_dir, f"input-{clip}.json", manifest)
     return segments, manifest
@@ -2175,9 +2450,18 @@ def run_inference_batches(
     role_team_admission: bool = True,
     strict_switch_policy: bool = False,
     promote_pending_boundaries: bool = False,
+    consistency_gate: bool = False,
+    prefer_consistency_split: bool = False,
 ) -> Path:
     if promote_pending_boundaries and not strict_switch_policy:
         raise ValueError("--promote-pending-boundaries requires --strict-switch-policy")
+    switch_policy = (
+        SwitchPolicy(prefer_consistency_split=True)
+        if prefer_consistency_split
+        else SwitchPolicy()
+        if strict_switch_policy
+        else None
+    )
     ocr_config = {}
     if ocr_backend == "ebqwen":
         validate_bf16_device(device)
@@ -2323,6 +2607,16 @@ def run_inference_batches(
                 if gta_split
                 else {}
             ),
+            **(
+                {
+                    "consistency": {
+                        "gate": consistency_gate,
+                        "prefer_consistency_split": prefer_consistency_split,
+                    }
+                }
+                if consistency_gate or prefer_consistency_split
+                else {}
+            ),
         },
     )
 
@@ -2384,8 +2678,9 @@ def run_inference_batches(
                 recover_short_overlaps=profile.recover_short_overlaps,
                 team_model=team_model,
                 collect_semantics=role_team_admission,
-                switch_policy=SwitchPolicy() if strict_switch_policy else None,
+                switch_policy=switch_policy,
                 promote_pending_boundaries=promote_pending_boundaries,
+                consistency_gate=consistency_gate,
             )
             matcher.register_transition_segments(manifest.get("transition_segments", ()))
             admission_ledger = None
@@ -2432,6 +2727,21 @@ def run_inference_batches(
                 for sub in track_split["subsegments"]
                 if sub.get("segment_trim") is not None
             }
+            consistency_audits = _consistency_audits(manifest)
+            batch_extractor = (
+                TrimAuditExtractor(
+                    extractor, connection, match_id="t3-real-basketball", audits=trim_audits
+                )
+                if trim_audits
+                else extractor
+            )
+            if consistency_audits:
+                batch_extractor = ConsistencyAuditExtractor(
+                    batch_extractor,
+                    connection,
+                    match_id="t3-real-basketball",
+                    audits=consistency_audits,
+                )
             response = update_dual_stream(
                 connection,
                 match_id="t3-real-basketball",
@@ -2439,13 +2749,7 @@ def run_inference_batches(
                 request_id=f"real-clip-{clip}",
                 expected_revision=revision,
                 segments=segments,
-                extractor=(
-                    TrimAuditExtractor(
-                        extractor, connection, match_id="t3-real-basketball", audits=trim_audits
-                    )
-                    if trim_audits
-                    else extractor
-                ),
+                extractor=batch_extractor,
                 matcher=matcher,
             )
             if not response.data["changed"] or response.revision != revision + 1:
@@ -2598,6 +2902,22 @@ def main():
         ),
     )
     parser.add_argument(
+        "--consistency-gate",
+        action="store_true",
+        help=(
+            "Opt-in within-segment consistency gate: arbitrate every split child "
+            "(including an uncut track) from drift/team/jersey evidence; default off"
+        ),
+    )
+    parser.add_argument(
+        "--prefer-consistency-split",
+        action="store_true",
+        help=(
+            "Prefer a supported interior consistency cut over whole-segment pending "
+            "(SwitchPolicy(prefer_consistency_split=True); implies strict switch policy)"
+        ),
+    )
+    parser.add_argument(
         "--no-role-team-admission",
         action="store_true",
         help=(
@@ -2623,6 +2943,8 @@ def main():
         role_team_admission=not args.no_role_team_admission,
         strict_switch_policy=args.strict_switch_policy,
         promote_pending_boundaries=args.promote_pending_boundaries,
+        consistency_gate=args.consistency_gate,
+        prefer_consistency_split=args.prefer_consistency_split,
     )
 
 

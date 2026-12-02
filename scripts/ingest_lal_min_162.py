@@ -55,6 +55,22 @@ def main() -> None:
         help="Route split candidates through SwitchPolicy before writing segments",
     )
     parser.add_argument(
+        "--consistency-gate",
+        action="store_true",
+        help=(
+            "Opt-in within-segment consistency gate: arbitrate every split child "
+            "(including an uncut track) from drift/team/jersey evidence; default off"
+        ),
+    )
+    parser.add_argument(
+        "--prefer-consistency-split",
+        action="store_true",
+        help=(
+            "Prefer a supported interior consistency cut over whole-segment pending "
+            "(SwitchPolicy(prefer_consistency_split=True); implies strict switch policy)"
+        ),
+    )
+    parser.add_argument(
         "--cross-clip-team-model",
         action="store_true",
         help=(
@@ -189,6 +205,8 @@ def run(args: argparse.Namespace) -> None:
         "appearance_backend": args.appearance_backend,
         "ocr_backend": args.ocr_backend,
         "strict_switch_policy": bool(args.strict_switch_policy),
+        **({"consistency_gate": True} if args.consistency_gate else {}),
+        **({"prefer_consistency_split": True} if args.prefer_consistency_split else {}),
         "cross_clip_team_model": bool(args.cross_clip_team_model),
         "stitch_after_l1a": bool(args.stitch_after_l1a),
         **ocr_config,
@@ -338,7 +356,14 @@ def run(args: argparse.Namespace) -> None:
                 defer_identity_oscillation=args.defer_identity_oscillation,
                 team_model=team_model,
                 collect_semantics=args.cross_clip_team_model,
-                switch_policy=SwitchPolicy() if args.strict_switch_policy else None,
+                switch_policy=(
+                    SwitchPolicy(prefer_consistency_split=True)
+                    if args.prefer_consistency_split
+                    else SwitchPolicy()
+                    if args.strict_switch_policy
+                    else None
+                ),
+                consistency_gate=args.consistency_gate,
                 stitch_after_l1a=args.stitch_after_l1a,
                 number_timeline_extractor=number_timeline_jersey,
             )
@@ -364,9 +389,11 @@ def run(args: argparse.Namespace) -> None:
                     )
             hashes, fingerprint = _dual_stream_input(segments, extractor)
             features = tuple(extractor.extract(segment) for segment in segments)
+            consistency_audits = pipeline._consistency_audits(manifest)
             with transaction(db):
                 repo.ensure_match(match_id)
                 revision = repo.revision(match_id)
+                pipeline.bind_consistency_audits(db, match_id, consistency_audits)
                 put_dual_stream_evidence(db, match_id, segments, features, hashes)
                 repo.advance_revision(
                     match_id,
