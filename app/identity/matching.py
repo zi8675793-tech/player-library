@@ -44,7 +44,14 @@ from app.features.dual_stream import (
     JerseyNumberPrediction,
     TrackletSegment,
 )
+from app.features.segment_evidence import State, effective_weight
 from app.identity.constraints import SpatioTemporalConstraintEngine
+from app.identity.semantic_bridge import (
+    RELIABILITY_THRESHOLD,
+    TeamModelLike,
+    is_neutral_team_label,
+    team_scored_label,
+)
 from app.identity.witness import independent_witness_count
 
 _EPS = 1e-7  # Float32 embedding precision at inclusive distance/margin boundaries.
@@ -57,6 +64,9 @@ _MATCHING_NUMBER_DISTANCE_FACTOR = (
     0.5  # Positive matching discount when confirmed jersey numbers agree.
 )
 _KNOWN_TEAMS_EXCLUDED = {"", "UNKNOWN", "NONE"}
+# ADR §4 ℓ_team assigns a PROBABLE team conflict −0.8·r. Reuse that existing
+# magnitude so a softened conflict is a finite penalty, never a new unit.
+_TEAM_PROBABLE_CONFLICT_UNIT = 0.8
 
 
 @dataclass(frozen=True)
@@ -607,6 +617,8 @@ class IncrementalMatcher:
         require_team_for_jersey_discount: bool = False,
         low_luminance_teams: Collection[str] | None = None,
         soft_jersey_veto: bool = False,
+        state_aware_team_rules: bool = False,
+        team_model: TeamModelLike | None = None,
     ) -> None:
         _finite(distance_threshold, "distance_threshold", 0, 2)
         _finite(competitive_margin, "competitive_margin", 0.04, 2)
@@ -627,13 +639,16 @@ class IncrementalMatcher:
         self.high_confidence_margin = float(high_confidence_margin)
         self.transition_segments: set[str] = set(transition_segments or ())
         self.roles: dict[str, str] = dict(roles or {})
-        self.teams: dict[str, str] = dict(teams or {})
+        self.raw_teams: dict[str, str] = dict(teams or {})
         self.require_dual_witness: bool = bool(require_dual_witness)
         self.witness_min_gap_s: float = float(witness_min_gap_s)
         self.min_track_a_videos: int | None = min_track_a_videos
         self.jersey_discount_raw_cap: float = float(jersey_discount_raw_cap)
         self.require_team_for_jersey_discount: bool = bool(require_team_for_jersey_discount)
         self.soft_jersey_veto: bool = bool(soft_jersey_veto)
+        self.state_aware_team_rules: bool = bool(state_aware_team_rules)
+        self.team_model: TeamModelLike | None = team_model
+        self.teams: dict[str, str] = self._state_aware_team_view(self.raw_teams)
         # None keeps the legacy club-specific default; a set (even empty) comes
         # from the learned per-match model and replaces every fixed team name.
         self.low_luminance_teams: set[str] | None = (
@@ -641,6 +656,37 @@ class IncrementalMatcher:
             if low_luminance_teams is None
             else {str(team).upper() for team in low_luminance_teams}
         )
+
+    def _state_aware_team_view(self, teams: Mapping[str, str]) -> dict[str, str]:
+        """Bare labels stay hard evidence only when the team model confirms them.
+
+        The constraint engine and the post-reconcile validator both consume a plain
+        ``teams`` mapping and turn distinct non-neutral labels into hard edges.
+        Under state-aware rules a collapsed/low-reliability/absent model cannot
+        vouch for a label, so those entries are exposed as UNKNOWN (no edge);
+        the state-aware scoring branch still reads ``raw_teams`` to apply the
+        finite PROBABLE penalty.
+        """
+        if not getattr(self, "state_aware_team_rules", False):
+            return dict(teams)
+        confirmed = {
+            str(sid): str(label)
+            for sid, label in teams.items()
+            if team_scored_label(label, self.team_model).state is State.CONFIRMED
+        }
+        return {str(sid): confirmed.get(str(sid), "UNKNOWN") for sid in teams}
+
+    def _state_aware_team_evidence(self, teams: Mapping[str, str] | None) -> dict[str, str]:
+        """Raw labels for scoring, plus any non-neutral per-call override.
+
+        Engine-facing callers pass the gated view (unconfirmed labels already
+        rewritten to UNKNOWN), so neutral entries cannot erase raw evidence here.
+        """
+        active = dict(self.raw_teams)
+        for sid, label in (teams or {}).items():
+            if not is_neutral_team_label(label):
+                active[str(sid)] = str(label)
+        return active
 
     def _stable_team(
         self, engine: SpatioTemporalConstraintEngine, sid: str, teams: Mapping[str, str]
@@ -654,6 +700,21 @@ class IncrementalMatcher:
             return None
         return team
 
+    def _state_aware_team_discount_allowed(self) -> bool:
+        """Whether team agreement may still act as agreement in this match.
+
+        A collapsed or low-reliability team model cannot vouch for same-team
+        agreement, so the jersey-number discount is off for that match. Without
+        any model information the agreement is unknown, hence also off.
+        """
+        if not self.state_aware_team_rules:
+            return True
+        if self.team_model is None:
+            return False
+        return not bool(self.team_model.collapsed) and (
+            float(self.team_model.reliability) >= RELIABILITY_THRESHOLD
+        )
+
     def _jersey_discount_teams_agree(
         self,
         engine: SpatioTemporalConstraintEngine,
@@ -662,9 +723,15 @@ class IncrementalMatcher:
         teams: Mapping[str, str] | None = None,
     ) -> bool:
         """Require independent, time-stable, agreeing team evidence before the number discount."""
+        if not self._state_aware_team_discount_allowed():
+            return False
         if not self.require_team_for_jersey_discount:
             return True
-        active = teams if teams is not None else self.teams
+        active = (
+            self._state_aware_team_evidence(teams)
+            if self.state_aware_team_rules
+            else (teams if teams is not None else self.teams)
+        )
         left_team = self._stable_team(engine, left_sid, active)
         right_team = self._stable_team(engine, right_sid, active)
         return left_team is not None and left_team == right_team
@@ -677,9 +744,15 @@ class IncrementalMatcher:
         teams: Mapping[str, str] | None = None,
     ) -> bool:
         """Require the query and at least two profile segments to share one stable team."""
+        if not self._state_aware_team_discount_allowed():
+            return False
         if not self.require_team_for_jersey_discount:
             return True
-        active = teams if teams is not None else self.teams
+        active = (
+            self._state_aware_team_evidence(teams)
+            if self.state_aware_team_rules
+            else (teams if teams is not None else self.teams)
+        )
         query_team = self._stable_team(engine, query_sid, active)
         if query_team is None:
             return False
@@ -703,7 +776,7 @@ class IncrementalMatcher:
         if roles:
             self.roles.update(roles)
         if teams:
-            self.teams.update(teams)
+            self._register_state_teams(teams)
 
     def register_roles(self, roles: Mapping[str, str]) -> None:
         """Register segment-level roles."""
@@ -711,7 +784,11 @@ class IncrementalMatcher:
 
     def register_teams(self, teams: Mapping[str, str]) -> None:
         """Register segment-level teams."""
-        self.teams.update(teams)
+        self._register_state_teams(teams)
+
+    def _register_state_teams(self, teams: Mapping[str, str]) -> None:
+        self.raw_teams.update(teams)
+        self.teams = self._state_aware_team_view(self.raw_teams)
 
     def _profiles(self, players: Sequence[PlayerProfile], revision: int) -> list[PlayerProfile]:
         result = []
@@ -1159,24 +1236,55 @@ class IncrementalMatcher:
                 return math.inf, "role_conflict", empty_meta
 
         # Explicit team hard cannot-link: distinct high-confidence relative team assignments (TEAM_A vs TEAM_B)
+        team_probable_penalty = 0.0
         if self.teams or teams:
-            active_teams = teams if teams is not None else self.teams
-            q_team = str(active_teams.get(q_sid, "")).upper()
-            if player_teams is None:
-                p_teams = {
+            active_teams = (
+                self._state_aware_team_evidence(teams)
+                if self.state_aware_team_rules
+                else (teams if teams is not None else self.teams)
+            )
+            if self.state_aware_team_rules:
+                q_state = team_scored_label(active_teams.get(q_sid, ""), self.team_model)
+                p_team_labels = {
                     str(active_teams.get(sid, "")).upper()
                     for sid in history
                     if active_teams.get(sid)
-                } - {"", "UNKNOWN", "NONE"}
+                }
+                p_team_labels = {
+                    label for label in p_team_labels if not is_neutral_team_label(label)
+                }
+                hard_team_conflict = False
+                for label in p_team_labels:
+                    p_state = team_scored_label(label, self.team_model)
+                    if p_state.state is State.UNKNOWN or p_state.label == q_state.label:
+                        continue
+                    if q_state.state is State.CONFIRMED and p_state.state is State.CONFIRMED:
+                        hard_team_conflict = True
+                        break
+                    team_probable_penalty = max(
+                        team_probable_penalty,
+                        _TEAM_PROBABLE_CONFLICT_UNIT
+                        * min(effective_weight(q_state), effective_weight(p_state)),
+                    )
+                if hard_team_conflict:
+                    return math.inf, "team_conflict", empty_meta
             else:
-                p_teams = player_teams
-            if (
-                q_team
-                and q_team not in {"", "UNKNOWN", "NONE"}
-                and p_teams
-                and any(t != q_team for t in p_teams)
-            ):
-                return math.inf, "team_conflict", empty_meta
+                q_team = str(active_teams.get(q_sid, "")).upper()
+                if player_teams is None:
+                    p_teams = {
+                        str(active_teams.get(sid, "")).upper()
+                        for sid in history
+                        if active_teams.get(sid)
+                    } - {"", "UNKNOWN", "NONE"}
+                else:
+                    p_teams = player_teams
+                if (
+                    q_team
+                    and q_team not in {"", "UNKNOWN", "NONE"}
+                    and p_teams
+                    and any(t != q_team for t in p_teams)
+                ):
+                    return math.inf, "team_conflict", empty_meta
 
         if bank_entry is not None and q_sid not in bank_entry["history_sids"]:
             known = bank_entry["known_numbers"]
@@ -1392,11 +1500,17 @@ class IncrementalMatcher:
 
         if not math.isfinite(best):
             return math.inf, "no_comparable_prototype", empty_meta
+        if team_probable_penalty > 0.0:
+            best += team_probable_penalty
+            best_by_vid = {vid: dist + team_probable_penalty for vid, dist in best_by_vid.items()}
         vid_ds = sorted(best_by_vid.values())
         top2_mean = (
             0.5 * (vid_ds[0] + vid_ds[1]) if len(vid_ds) >= 2 else (vid_ds[0] if vid_ds else best)
         )
-        return best, None, {"top2_mean": top2_mean, "clean_vid_count": len(vid_ds)}
+        meta: dict[str, Any] = {"top2_mean": top2_mean, "clean_vid_count": len(vid_ds)}
+        if team_probable_penalty > 0.0:
+            meta["team_probable_conflict_penalty"] = team_probable_penalty
+        return best, None, meta
 
     def plan(
         self,
