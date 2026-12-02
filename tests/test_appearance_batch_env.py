@@ -40,3 +40,16 @@ def test_invalid_env_fails_loudly(monkeypatch: pytest.MonkeyPatch, value: str) -
     monkeypatch.setenv("PLAYER_LIBRARY_APPEARANCE_BATCH", value)
     with pytest.raises(ValueError):
         _extractor()
+
+
+def test_vit_subclass_inherits_the_env_pin(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The ViT subclass must not pass a literal default that shadows the env."""
+    from app.features.appearance import ViTAppearanceExtractor
+
+    encoder = lambda image: np.zeros(768, dtype=np.float32)  # noqa: E731
+    monkeypatch.setenv("PLAYER_LIBRARY_APPEARANCE_BATCH", "1")
+    assert ViTAppearanceExtractor(encoder=encoder, device="cpu")._batch_size == 1
+    monkeypatch.delenv("PLAYER_LIBRARY_APPEARANCE_BATCH", raising=False)
+    assert ViTAppearanceExtractor(encoder=encoder, device="cpu")._batch_size == 32
+    monkeypatch.setenv("PLAYER_LIBRARY_APPEARANCE_BATCH", "1")
+    assert ViTAppearanceExtractor(encoder=encoder, device="cpu", batch_size=16)._batch_size == 16

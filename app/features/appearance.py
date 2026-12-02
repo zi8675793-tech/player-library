@@ -427,7 +427,7 @@ class ViTAppearanceExtractor(AppearanceExtractor):
         model_name: str | None = None,
         device: str | None = None,
         use_fp16: bool = True,
-        batch_size: int = 32,
+        batch_size: int | None = None,
         input_size: tuple[int, int] = (384, 384),
         encoder: Callable[[np.ndarray], np.ndarray] | None = None,
         batch_encoder: Callable[[Sequence[np.ndarray]], np.ndarray] | None = None,
