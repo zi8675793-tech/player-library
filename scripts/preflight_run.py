@@ -527,6 +527,59 @@ def df_snapshot(path: Path) -> dict[str, Any]:
     return snapshot
 
 
+def check_batch_pin(
+    environ: Mapping[str, str] | None,
+    source_root: Path,
+) -> tuple[list[str], dict[str, Any]]:
+    """Read the constructed encoders, not the manifest: batch must really be 1.
+
+    A manifest can claim ``appearance_batch: 1`` while a subclass still passes a
+    literal 32 to the base initialiser (that happened once).  Only constructing
+    the objects under the effective environment proves the pin.
+    """
+    errors: list[str] = []
+    evidence: dict[str, Any] = {"environ": dict(environ or {})}
+    saved = dict(os.environ)
+    added_path = str(source_root)
+    inserted = added_path not in sys.path
+    if inserted:
+        sys.path.insert(0, added_path)
+    try:
+        for key, value in (environ or {}).items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = str(value)
+        import numpy as np
+
+        from app.features.appearance import AppearanceExtractor, ViTAppearanceExtractor
+
+        base = AppearanceExtractor(
+            model_name="preflight",
+            encoder=lambda image: np.zeros(512, dtype=np.float32),
+        )._batch_size
+        vit = ViTAppearanceExtractor(
+            encoder=lambda image: np.zeros(768, dtype=np.float32), device="cpu"
+        )._batch_size
+        from app.features.ebqwen_jersey import batch_limit
+
+        evidence.update(appearance_batch=base, vit_batch=vit, ebqwen_batch_limit=batch_limit())
+        for label, value in (("appearance", base), ("vit", vit), ("ebqwen", batch_limit())):
+            if value != 1:
+                errors.append(f"{label} batch is {value}, expected 1 for reproducible runs")
+    except Exception as exc:  # noqa: BLE001 - the gate must report, not crash
+        errors.append(f"cannot verify the batch pin: {exc}")
+    finally:
+        os.environ.clear()
+        os.environ.update(saved)
+        if inserted:
+            try:
+                sys.path.remove(added_path)
+            except ValueError:
+                pass
+    return errors, evidence
+
+
 def check_run_root(run_root: Path, min_free_bytes: int) -> tuple[list[str], dict[str, Any]]:
     errors: list[str] = []
     before = df_snapshot(run_root.parent if run_root.parent.exists() else run_root)
@@ -616,6 +669,7 @@ def run_preflight(
     asset_root: Path,
     min_free_bytes: int,
     arm: Mapping[str, Any] | None = None,
+    arm_env: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     source_root = source_root.resolve()
     run_root = run_root.expanduser().resolve()
@@ -638,6 +692,11 @@ def run_preflight(
             "switches",
             "Every declared switch is exposed by the entry",
             lambda: check_switches(switches, entry, source_root),
+        ),
+        _run_check(
+            "batch_pin",
+            "Constructed encoders really run at batch 1 (not just the manifest claim)",
+            lambda: check_batch_pin(arm_env, source_root),
         ),
         _run_check(
             "assets",
@@ -817,6 +876,7 @@ def _config_from_args(args: argparse.Namespace) -> tuple[dict[str, Any], list[st
             "path": str(arm_path),
             "sha256": sha256_file(arm_path) if arm_path.is_file() else None,
             "name": arm.get("name"),
+            "env": dict(arm.get("env") or {}),
             **arm_evidence,
         }
         origins.append(f"arm {arm_path}")
@@ -933,6 +993,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         asset_root=config["asset_root"],
         min_free_bytes=config["min_free_bytes"],
         arm=config["arm"],
+        arm_env=(config["arm"] or {}).get("env"),
     )
     print(json.dumps(document, indent=2, ensure_ascii=False, default=str))
 

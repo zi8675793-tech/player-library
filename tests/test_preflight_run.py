@@ -1,4 +1,4 @@
-"""Preflight gate: five checks, the receipt, and the launcher that requires it."""
+"""Preflight gate: six checks, the receipt, and the launcher that requires it."""
 
 from __future__ import annotations
 
@@ -14,6 +14,14 @@ from scripts import preflight_run as preflight
 from scripts import run_with_preflight
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(autouse=True)
+def _pinned_batch_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every scenario runs with the reproducibility pin, except where removed."""
+    monkeypatch.setenv("PLAYER_LIBRARY_APPEARANCE_BATCH", "1")
+    monkeypatch.setenv("EBQWEN_BATCH_LIMIT", "1")
+
 
 ARM0_SWITCHES: dict[str, Any] = {
     "PLAYER_LIBRARY_SEGMENT_TRIM_SCORES": None,
@@ -164,10 +172,21 @@ def test_all_checks_pass_on_a_clean_declared_tree(tmp_path: Path) -> None:
         "tree_identity",
         "tree_clean",
         "switches",
+        "batch_pin",
         "assets",
         "run_root",
     ]
     assert report["self_sha256"] == preflight.canonical_sha256(report)
+
+
+def test_batch_pin_fails_when_the_env_is_not_pinned(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("PLAYER_LIBRARY_APPEARANCE_BATCH", raising=False)
+    monkeypatch.delenv("EBQWEN_BATCH_LIMIT", raising=False)
+    tree = _make_tree(tmp_path)
+    report = _run(tmp_path, tree, _passing_payload(tmp_path, tree))
+    _assert_failed(report, "batch_pin", "expected 1")
 
 
 # --------------------------------------------------------------------------- #

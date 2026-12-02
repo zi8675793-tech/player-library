@@ -50,4 +50,4 @@
 ## 6. 变更记录
 
 - **2026-12-02** 建档；登记 `phase1-arm1-quick` 与 `phase1-arm1-scope`。同日 `switch_registry` / 契约测试落地，防止手写 manifest 再声称不可达开关。
-- **2026-12-02** 跑批 preflight 落地：解除条件第 2 条（`preflight.json`）自此有自动证据——树身份、清洁度、开关可达、资产与 run root 五项全过才写回执，失败树不再留下可被误用的回执。
+- **2026-12-02** 跑批 preflight 落地：解除条件第 2 条（`preflight.json`）自此有自动证据——树身份、清洁度、开关可达、资产与 run root 六项全过才写回执，失败树不再留下可被误用的回执。
