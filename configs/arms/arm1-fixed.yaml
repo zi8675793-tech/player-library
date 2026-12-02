@@ -15,7 +15,11 @@ clips: ["3", "6", "11", "20", "30", "37", "43", "50", "63", "68"]
 env:
   PLAYER_LIBRARY_DECISION_MODE: legacy
   PLAYER_LIBRARY_APPEARANCE_AGGREGATION: medoid
-  PLAYER_LIBRARY_SEGMENT_TRIM_SCORES: null
+  # PLAYER_LIBRARY_SEGMENT_TRIM_SCORES is intentionally NOT pinned: the drift
+  # score file is a run-scoped input, supplied by the caller and verified by
+  # preflight (asset kind `drift_scores`). Pinning it null here would make the
+  # pre-registered trim+consistency arm unsettable, which is the phase-1 bug.
+  # arm0/arm2 still pin null so a stray shell value cannot leak into them.
 profile:
   name: canonical-d
   sha256: 08d1717df2b719f31d6ccdd514c7213584acc262a7a047724cbf90543c370136

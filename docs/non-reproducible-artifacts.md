@@ -45,8 +45,9 @@
 
 - `app/features/switch_registry.py`：受门控行为登记表；`validate_manifest_switches` 拒绝"声称打开但入口设不了"的开关，也拒绝未知键。
 - `tests/test_switch_contract.py`：每个开关必须有引擎消费点、入口可达、默认值来自引擎本身；新增布尔开关没登记会让测试变红。
-- 树身份与远程清洁度检查（preflight）尚未落地；落地后本页解除条件第 2 条才有自动证据。
+- `scripts/preflight_run.py` / `scripts/run_with_preflight.py`：树身份、树清洁、开关可达、资产与 run root 的硬门；本页解除条件第 2 条的 `preflight.json` 由它生成，检查未通过时不写回执，包装脚本无回执拒绝开跑。
 
 ## 6. 变更记录
 
 - **2026-12-02** 建档；登记 `phase1-arm1-quick` 与 `phase1-arm1-scope`。同日 `switch_registry` / 契约测试落地，防止手写 manifest 再声称不可达开关。
+- **2026-12-02** 跑批 preflight 落地：解除条件第 2 条（`preflight.json`）自此有自动证据——树身份、清洁度、开关可达、资产与 run root 五项全过才写回执，失败树不再留下可被误用的回执。
