@@ -79,6 +79,7 @@
 | `jersey_discount_raw_cap` | 0.35 | `app/identity/matching.py` |
 | `require_team_for_jersey_discount` | False | `app/identity/matching.py` |
 | `low_luminance_teams` | None | `app/identity/matching.py` |
+| `soft_jersey_veto` | False | `app/identity/matching.py` |
 
 
 ## 5. 唯一运行档案（canonical profile）

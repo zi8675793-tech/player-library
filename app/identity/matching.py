@@ -606,6 +606,7 @@ class IncrementalMatcher:
         jersey_discount_raw_cap: float = _COMPATIBLE_APPEARANCE_MAX_DISTANCE,
         require_team_for_jersey_discount: bool = False,
         low_luminance_teams: Collection[str] | None = None,
+        soft_jersey_veto: bool = False,
     ) -> None:
         _finite(distance_threshold, "distance_threshold", 0, 2)
         _finite(competitive_margin, "competitive_margin", 0.04, 2)
@@ -632,6 +633,7 @@ class IncrementalMatcher:
         self.min_track_a_videos: int | None = min_track_a_videos
         self.jersey_discount_raw_cap: float = float(jersey_discount_raw_cap)
         self.require_team_for_jersey_discount: bool = bool(require_team_for_jersey_discount)
+        self.soft_jersey_veto: bool = bool(soft_jersey_veto)
         # None keeps the legacy club-specific default; a set (even empty) comes
         # from the learned per-match model and replaces every fixed team name.
         self.low_luminance_teams: set[str] | None = (
@@ -1190,10 +1192,14 @@ class IncrementalMatcher:
         # A partial digit can fit multiple full readings individually. Keep
         # the complete profile consistent before appearance or OCR weighting.
         if query_number is not None and _has_conflicting_numbers(known | {query_number}):
-            return math.inf, "jersey_conflict", empty_meta
+            if not self.soft_jersey_veto:
+                return math.inf, "jersey_conflict", empty_meta
+            return 6.0, "jersey_conflict", {**empty_meta, "soft_veto": True}
 
         if query_number is not None and known and query_number not in known:
-            return math.inf, "jersey_conflict", empty_meta
+            if not self.soft_jersey_veto:
+                return math.inf, "jersey_conflict", empty_meta
+            return 6.0, "jersey_conflict", {**empty_meta, "soft_veto": True}
 
         if bank_entry is not None:
             items = bank_entry["items"]
