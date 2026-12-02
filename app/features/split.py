@@ -870,6 +870,8 @@ def detect_track_change_points(
 def split_track_observations(
     rows: list[dict[str, Any]],
     change_points: list[ChangePoint],
+    *,
+    trim_context: Any = None,
 ) -> list[list[dict[str, Any]]]:
     """Split a track's observation rows according to validated change points.
 
@@ -884,7 +886,11 @@ def split_track_observations(
         change_points: List of validated ChangePoint instances.
 
     Returns:
-        List of non-empty subsegment observation lists conserving all rows.
+        Non-empty child observation lists. Without trim_context all rows are
+        conserved. With it, only accepted-cut children have rejected head/tail
+        rows removed; a wholly rejected child stays intact and is registered
+        pending in the context. The caller must register pending IDs and bind
+        context.audits to its dual-stream operation before persisting children.
     """
     if not change_points:
         return [rows]
@@ -920,4 +926,33 @@ def split_track_observations(
     if transition_sub:
         subsegments.append(transition_sub)
 
-    return [sub for sub in subsegments if sub]
+    result = [sub for sub in subsegments if sub]
+    if trim_context is not None:
+        # Only children adjacent to accepted cuts are eligible. Pending buffers
+        # and pending-only boundaries retain every observation unchanged.
+        accepted = [cp for cp in cps if not cp.reason.startswith("pending_boundary:")]
+        adjacent = set()
+        for cp in accepted:
+            left = [r["frame_idx"] for r in rows if r["frame_idx"] <= cp.transition_start]
+            right = [r["frame_idx"] for r in rows if r["frame_idx"] >= cp.transition_end]
+            if left:
+                adjacent.add(("end", left[-1]))
+            if right:
+                adjacent.add(("start", right[0]))
+        result = [
+            trim_context.apply(sub)
+            if (
+                (
+                    ("start", sub[0]["frame_idx"]) in adjacent
+                    or ("end", sub[-1]["frame_idx"]) in adjacent
+                )
+                and not any(
+                    sub[0]["frame_idx"] < cp.transition_end
+                    and sub[-1]["frame_idx"] > cp.transition_start
+                    for cp in cps
+                )
+            )
+            else sub
+            for sub in result
+        ]
+    return result

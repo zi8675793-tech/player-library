@@ -1492,7 +1492,10 @@ def load_clip(
             continue
         change_points = per_track_cps[track]
         if change_points:
-            sub_row_lists = split_track_observations(rows, change_points)
+            from app.features.segment_trim import TrimContext
+
+            trim_context = TrimContext.from_environment(rows)
+            sub_row_lists = split_track_observations(rows, change_points, trim_context=trim_context)
             subs_meta = []
             for sub in sub_row_lists:
                 s0, s1 = sub[0]["frame_idx"], sub[-1]["frame_idx"]
@@ -1504,12 +1507,20 @@ def load_clip(
                     if s0 < cp.transition_end and s1 > cp.transition_start:
                         role = "transition"
                         break
+                child_id = f"{clip}_{track}_{s0}"
+                if trim_context is not None and child_id in trim_context.pending_segment_ids:
+                    role = "transition"
                 subs_meta.append(
                     {
                         "start_frame": s0,
                         "end_frame": s1,
                         "observation_count": len(sub),
                         "role": role,
+                        **(
+                            {"segment_trim": trim_context.audits[child_id]}
+                            if trim_context is not None and child_id in trim_context.audits
+                            else {}
+                        ),
                     }
                 )
             split_ledger.append(
@@ -2413,6 +2424,14 @@ def run_inference_batches(
                 "exact-frame raw crops; extracting offline models",
                 flush=True,
             )
+            from app.features.segment_trim import TrimAuditExtractor
+
+            trim_audits = {
+                sub["segment_trim"]["segment_id"]: sub["segment_trim"]
+                for track_split in manifest.get("track_splits", ())
+                for sub in track_split["subsegments"]
+                if sub.get("segment_trim") is not None
+            }
             response = update_dual_stream(
                 connection,
                 match_id="t3-real-basketball",
@@ -2420,7 +2439,13 @@ def run_inference_batches(
                 request_id=f"real-clip-{clip}",
                 expected_revision=revision,
                 segments=segments,
-                extractor=extractor,
+                extractor=(
+                    TrimAuditExtractor(
+                        extractor, connection, match_id="t3-real-basketball", audits=trim_audits
+                    )
+                    if trim_audits
+                    else extractor
+                ),
                 matcher=matcher,
             )
             if not response.data["changed"] or response.revision != revision + 1:
