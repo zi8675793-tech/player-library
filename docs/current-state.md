@@ -7,7 +7,7 @@
 
 ## 0. 一句话
 
-自动归人**未达 70% 试用线**（当前配置 test10 约 54%、LAL 34%、MuPNIT 37%），且已建档档案仍有约三分之一可检出混人。当前主线是**决策层重构**，方案已定稿，P0 已开工、P1 进行中：P0 的四组合 TAR 表与 397 条人工盲标复核已完成（LAL-96 旧 0.75 系标签装载 bug，修正为 0.93）；扩到第二对手 OKC-DEN 后 222 条干净轨迹 / 46 身份，base512 均值聚合 ΔAUC +1.78pp、95% CI [+0.07, +3.85]，首次跨 0。证据台账与开关已落代码、尚未接线。
+自动归人**未达 70% 试用线**（当前配置 test10 约 54%、LAL 34%、MuPNIT 37%），且已建档档案仍有约三分之一可检出混人。当前主线是**决策层重构**，方案已定稿，P0 已开工、P1 进行中：P0 的四组合 TAR 表与 397 条人工盲标复核已完成（LAL-96 旧 0.75 系标签装载 bug，修正为 0.93）；扩到第二对手 OKC-DEN 后 222 条干净轨迹 / 46 身份，base512 均值聚合 ΔAUC +1.78pp、95% CI [+0.07, +3.85]，首次跨 0。证据台账已落代码，`decision_mode` 等开关仍待接线。
 
 ## 1. 当前基准（机器覆盖，非纯度）
 
@@ -40,7 +40,7 @@
 
 ## 2. 当前默认配置
 
-外观 `vit`（DINOv3 ViT-B/16，768 维）；OCR `ebqwen`；`gta_split=True`；`role_team_admission=True`；**唯一运行档案 `canonical-d`**：`max_prototypes=12`、`high_confidence_margin=0.0005`、`require_dual_witness=True`、`witness_min_gap_s=3.0`、`require_team_for_jersey_discount=True`、`recover_short_overlaps=True`，sha256 `08d1717df2b719f31d6ccdd514c7213584acc262a7a047724cbf90543c370136`；`run_real_batches`、`ingest_lal_min_162`、`eval_lal_min_162_task4`、`rebuild_and_audit_full_162`、`evaluate_permutations` 与 workflow fallback 均已接线，类默认只留给显式构造的单元测试；存储迁移至 017。
+外观 `vit`（DINOv3 ViT-B/16，768 维）；OCR `ebqwen`；`gta_split=True`；`role_team_admission=True`；**唯一运行档案 `canonical-d`**：`max_prototypes=12`、`high_confidence_margin=0.0005`、`require_dual_witness=True`、`witness_min_gap_s=3.0`、`require_team_for_jersey_discount=True`、`recover_short_overlaps=True`、`state_aware_team_rules=False`，sha256 `29c3b252526865cd7d9a52524aa445582cd907b823c6eda53131b07e8b2de389`；`run_real_batches`、`ingest_lal_min_162`、`eval_lal_min_162_task4`、`rebuild_and_audit_full_162`、`evaluate_permutations` 与 workflow fallback 均已接线，类默认只留给显式构造的单元测试；存储迁移至 017。
 
 完整清单（含代码位置与生成校验）见 [current-defaults.md](current-defaults.md)。文档里与它冲突的数字一律以它为准。
 
@@ -97,6 +97,7 @@
 
 ## 7. 最近变更
 
+- **12-03 队色塌缩软降级开关接入 canonical profile 与两入口**：`RunProfile` 新增 `state_aware_team_rules=False`（profile 升版 `2026-12-03`，sha256 `29c3b252…2de389`），`matcher_kwargs()` 透传；`run_real_batches.py` 与 `scripts/ingest_lal_min_162.py` 新增 `--state-aware-team-rules`（默认关），前者覆盖 profile 后传入 `IncrementalMatcher`，后者只产机器证据故把开关写入 `run-config.json`。`app/workflows/incremental.py` 的 `_dual_stream_reassess` 继续携带开关与 `team_model`，三处快照队别合并改走 `register_teams` 以保留 raw 证据（默认关时与旧行为逐字节相同）。`switch_registry` 将 `state_aware_team_rules` 改为 exposed，manifest 由真实解析参数生成；五臂同步新 sha，arm1-fixed/arm2-explore/gswhou-arm1-fixed 开、arm0/arm-l2g-baseline 显式关。默认关等价：对 `var/l2-20261202/remote-task4/{baseline,l2g2}` 两冻结库用当前树复放，predictions/decisions/assignments 与改动前 `pre`、`post` 两套复放逐字节相同（baseline 384 段/100 归人/21 档，l2g2 234/88/21）。开关开复放 `0021600457` 冻结库：794 段归人 185→**121**、档案 13→**11**；跨队同号 23 合并档拆开（Green `2_4_0` 留 GT52 档 11 段，LeBron `5_4_0` 转 pending），GT119 的 18 个 TEAM_A pending 释放 **0**，硬冲突 **0**（物理/号码/角色/队别/过渡段），与 12-02 单变量实验逐项一致。全量 **1940 passed, 17 skipped**；未跑 GPU、未 commit；产物与复现命令：`var/team-soft-degrade-20261203/handoff.txt`、`analysis-0021600457.json`、`equiv.json`。
 - **12-03 段内一致性门恢复为只检验、只审计**：`--consistency-gate` 只计算逐帧 drift/队别/号码证据、冲突帧数、最长连续冲突与报告触发项；不再生成候选、切段、登记 pending 或改变 matcher 资格。删除 `prefer_consistency_split`、其仲裁分支、号码单调性/预筛/cap/链式切分路径和两入口 flag；全部实验臂同步删除该 flag。`split_track_observations` 先取得 gate-off 的源子段（沿用原 trim），逐段分析后原样返回；审计经 `bind_consistency_audits` 写入不可变 `workflow_operations`。缺 context、分析/审计挂载点或审计丢失均报错。冻结 test10-L2g2 234 段、MuPNIT `0021600457` 696 段各做双库 CPU 审计重放，segments/assignments/decisions 等表原始值逐字节相同，只分别增加 234/696 条审计；这是行为等价证明，不是模型重推或纯度验收。全量 **1881 passed, 17 skipped**；未跑 GPU，首次交付后按用户要求提交。产物与复现命令：`var/consistency-report-only/run-20261203T050826Z/handoff.txt`。本条取代下方 12-02 日志中一致性切分的现行语义，历史记录保留。
 
 - **12-02** **GSW–HOU 独立试跑运行中，效果待回传**：冻结 10 段（文件事件侧两队各 5，141 秒），独立数据目录；新增 `gswhou-arm1-fixed`（算法开关与 `arm1-fixed` 一致，只换片段清单），远程原生 MOTIP 10/10 完成、六项 preflight PASS；已启动单进程顺序摄入，随后统一 Phase A 建图库。查看器支持数据库路径与比赛 ID、只读打开、修复三态统计。用户要求一小时后自动拉回，新增独立远程顺序执行脚本与本机回传脚本，首次自动回传及 SQLite 在线备份已验证；完整结果须由 `returned/return-verification.json` 确认，不把运行准备当效果验收。见 [试跑记录](gswhou-pilot-20261202.md)。

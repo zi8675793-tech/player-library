@@ -288,11 +288,31 @@ def test_switches_reject_an_unknown_key(tmp_path: Path) -> None:
     _assert_failed(report, "switches", "unknown switch")
 
 
-def test_switches_reject_an_unexposed_switch(tmp_path: Path) -> None:
+def test_switches_reject_an_unexposed_switch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dataclasses import replace
+
+    from app.features import switch_registry
+
+    hidden = replace(
+        switch_registry.BY_NAME["state_aware_team_rules"],
+        exposed=False,
+        blocked_by="test-only",
+    )
+    monkeypatch.setitem(switch_registry.BY_MANIFEST_KEY, "state_aware_team_rules", hidden)
     tree = _make_tree(tmp_path)
     switches = {**ARM0_SWITCHES, "state_aware_team_rules": True}
     report = _run(tmp_path, tree, _passing_payload(tmp_path, tree), switches=switches)
     _assert_failed(report, "switches", "no entry can set it")
+
+
+def test_switches_accept_the_exposed_state_aware_switch(tmp_path: Path) -> None:
+    tree = _make_tree(tmp_path)
+    switches = {**ARM0_SWITCHES, "state_aware_team_rules": True}
+    report = _run(tmp_path, tree, _passing_payload(tmp_path, tree), switches=switches)
+    check = _check(report, "switches")
+    assert check["status"] == "PASS", check["errors"]
 
 
 def test_switches_reject_a_flag_the_entry_does_not_have(tmp_path: Path) -> None:

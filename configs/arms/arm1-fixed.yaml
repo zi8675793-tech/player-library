@@ -6,8 +6,8 @@
 schema: arm-config-v1
 name: arm1-fixed
 description: >-
-  Strict switch policy with cross-clip team model, post-L1a stitch, the
-  report-only within-segment consistency gate.  Drift
+  Strict switch policy with cross-clip team model, post-L1a stitch, state-aware
+  team rules, and the report-only within-segment consistency gate.  Drift
   scores are supplied per run (not pinned here) and the number-timeline rescue
   stays off.
 clips: ["3", "6", "11", "20", "30", "37", "43", "50", "63", "68"]
@@ -22,7 +22,7 @@ env:
   # arm0/arm2 still pin null so a stray shell value cannot leak into them.
 profile:
   name: canonical-d
-  sha256: 08d1717df2b719f31d6ccdd514c7213584acc262a7a047724cbf90543c370136
+  sha256: 29c3b252526865cd7d9a52524aa445582cd907b823c6eda53131b07e8b2de389
 entries:
   scripts/ingest_lal_min_162.py:
     flags:
@@ -34,6 +34,7 @@ entries:
       --cross-clip-team-model: true
       --stitch-after-l1a: true
       --number-timeline-rescue: false
+      --state-aware-team-rules: true
   run_real_batches.py:
     flags:
       --appearance-backend: vit
@@ -45,6 +46,7 @@ entries:
       --promote-pending-boundaries: false
       --consistency-gate: true
       --no-role-team-admission: false
+      --state-aware-team-rules: true
 expected_blocks:
   status: pending-remeasure
   segments: null

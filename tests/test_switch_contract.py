@@ -334,12 +334,29 @@ def test_off_manifest_is_accepted() -> None:
     assert validate_manifest_switches(ARM0_SWITCHES) == []
 
 
-def test_manifest_cannot_claim_an_unexposed_switch() -> None:
+def test_manifest_cannot_claim_an_unexposed_switch(monkeypatch: pytest.MonkeyPatch) -> None:
+    from dataclasses import replace
+
+    from app.features import switch_registry
+
+    hidden = replace(
+        switch_registry.BY_NAME["state_aware_team_rules"],
+        exposed=False,
+        blocked_by="test-only",
+    )
+    monkeypatch.setitem(switch_registry.BY_MANIFEST_KEY, "state_aware_team_rules", hidden)
     manifest = {**ARM0_SWITCHES, "state_aware_team_rules": True}
     errors = validate_manifest_switches(manifest)
     assert len(errors) == 1
     assert "state_aware_team_rules" in errors[0]
     assert "no entry can set it" in errors[0]
+
+
+def test_exposed_state_aware_switch_is_settable_from_both_entries() -> None:
+    for entry in ENTRY_FILES:
+        switches = manifest_switches(entry, {"state_aware_team_rules": True}, {})
+        assert switches["state_aware_team_rules"] is True
+        assert validate_manifest_switches(switches, entry=entry) == []
 
 
 def test_manifest_cannot_claim_a_switch_from_an_entry_that_lacks_it() -> None:

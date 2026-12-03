@@ -5,16 +5,23 @@ The switch must be byte-identical to the legacy behaviour at ``False``; at
 """
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
+from app.features.arm_config import load_arm
 from app.features.dual_stream import (
     AppearanceEmbedding,
     DualStreamFeature,
     JerseyNumberPrediction,
     TrackletSegment,
     TrackObservation,
+)
+from app.features.run_profile import canonical_profile, profile_sha256
+from app.features.switch_registry import (
+    BY_NAME,
+    manifest_switches,
+    validate_manifest_switches,
 )
 from app.identity.constraints import SpatioTemporalConstraintEngine
 from app.identity.matching import (
@@ -25,6 +32,10 @@ from app.identity.matching import (
 
 # ADR §4 ℓ_team PROBABLE-conflict magnitude reused by the matcher.
 TEAM_CONFLICT_UNIT = 0.8
+
+# Pinned sha of the canonical profile after state_aware_team_rules was added
+# (default False). Any profile change must recompute it here.
+PROFILE_SHA256 = "29c3b252526865cd7d9a52524aa445582cd907b823c6eda53131b07e8b2de389"
 
 
 @dataclass(frozen=True)
@@ -375,3 +386,84 @@ def test_full_plan_is_identical_between_default_and_explicit_off():
 
     assert signature(default_plan) == signature(off_plan)
     assert default_plan.deferred_segments == off_plan.deferred_segments
+
+
+def _plan_signature(result):
+    return [
+        (
+            item.segment_id,
+            item.outcome.value,
+            item.target_player_id,
+            "inf" if math.isinf(item.best_distance) else item.best_distance,
+            item.competitive_margin,
+            item.evidence,
+        )
+        for item in result.decisions
+    ]
+
+
+def test_canonical_profile_pins_the_switch_off_and_plan_is_unchanged():
+    profile = canonical_profile()
+    assert profile.state_aware_team_rules is False
+    kwargs = profile.matcher_kwargs()
+    assert kwargs["state_aware_team_rules"] is False
+
+    query_seg = _segment("vq")
+    b, c = _segment("vb"), _segment("vc")
+    features = {
+        "vq_1_0": _feature(query_seg),
+        "vb_1_0": _feature(b),
+        "vc_1_0": _feature(c),
+    }
+    player = _player(["vb_1_0", "vc_1_0"], features)
+    teams = {"vq_1_0": "TEAM_B", "vb_1_0": "TEAM_A", "vc_1_0": "TEAM_A"}
+
+    def run(matcher: IncrementalMatcher):
+        return matcher.plan(
+            [features["vq_1_0"]],
+            [player],
+            segments=[query_seg, b, c],
+            batch_id="profile-state-aware-equivalence",
+            from_revision=1,
+            teams=teams,
+        )
+
+    profiled = run(IncrementalMatcher(**kwargs))
+    explicit_off = run(IncrementalMatcher(**{**kwargs, "state_aware_team_rules": False}))
+    assert _plan_signature(profiled) == _plan_signature(explicit_off)
+    assert profiled.deferred_segments == explicit_off.deferred_segments
+
+
+def test_profile_sha_is_stable_and_changes_with_the_switch():
+    profile = canonical_profile()
+    assert profile.sha256() == profile_sha256()
+    assert profile.sha256() == PROFILE_SHA256
+    assert replace(profile, state_aware_team_rules=True).sha256() != PROFILE_SHA256
+
+
+def test_arm_manifests_record_the_switch_state():
+    arm1 = load_arm("arm1-fixed")
+    baseline = load_arm("arm-l2g-baseline")
+    for script in ("run_real_batches.py", "scripts/ingest_lal_min_162.py"):
+        assert arm1.flags_for(script)["--state-aware-team-rules"] is True
+        assert baseline.flags_for(script)["--state-aware-team-rules"] is False
+
+        on = manifest_switches(script, {"state_aware_team_rules": True}, {})
+        assert on["state_aware_team_rules"] is True
+        assert validate_manifest_switches(on, entry=script) == []
+
+        off = manifest_switches(script, {"state_aware_team_rules": False}, {})
+        assert off["state_aware_team_rules"] is False
+        assert validate_manifest_switches(off, entry=script) == []
+
+
+def test_registry_exposes_the_switch_for_both_entries():
+    spec = BY_NAME["state_aware_team_rules"]
+    assert spec.exposed is True
+    assert spec.blocked_by == ""
+    assert spec.default is False
+    for script in ("run_real_batches.py", "scripts/ingest_lal_min_162.py"):
+        entry = spec.entry_for(script)
+        assert entry is not None
+        assert entry.flag == "--state-aware-team-rules"
+        assert entry.default is False

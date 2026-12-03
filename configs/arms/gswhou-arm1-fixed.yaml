@@ -20,7 +20,7 @@ env:
   PLAYER_LIBRARY_APPEARANCE_BATCH: '1'
 profile:
   name: canonical-d
-  sha256: 08d1717df2b719f31d6ccdd514c7213584acc262a7a047724cbf90543c370136
+  sha256: 29c3b252526865cd7d9a52524aa445582cd907b823c6eda53131b07e8b2de389
 entries:
   scripts/ingest_lal_min_162.py:
     flags:
@@ -32,6 +32,7 @@ entries:
       --cross-clip-team-model: true
       --stitch-after-l1a: true
       --number-timeline-rescue: false
+      --state-aware-team-rules: true
   run_real_batches.py:
     flags:
       --appearance-backend: vit
@@ -43,6 +44,7 @@ entries:
       --promote-pending-boundaries: false
       --consistency-gate: true
       --no-role-team-admission: false
+      --state-aware-team-rules: true
 expected_blocks:
   status: pending-remeasure
   segments: null

@@ -18,7 +18,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 PROFILE_NAME = "canonical-d"
-PROFILE_VERSION = "2026-12-01"
+PROFILE_VERSION = "2026-12-03"
 
 
 @dataclass(frozen=True)
@@ -42,6 +42,7 @@ class RunProfile:
     require_dual_witness: bool
     witness_min_gap_s: float
     require_team_for_jersey_discount: bool
+    state_aware_team_rules: bool
 
     def matcher_kwargs(self) -> dict[str, Any]:
         """Keyword arguments accepted by ``IncrementalMatcher``."""
@@ -56,6 +57,7 @@ class RunProfile:
             "require_dual_witness": self.require_dual_witness,
             "witness_min_gap_s": self.witness_min_gap_s,
             "require_team_for_jersey_discount": self.require_team_for_jersey_discount,
+            "state_aware_team_rules": self.state_aware_team_rules,
         }
 
     def to_dict(self) -> dict[str, Any]:
@@ -94,6 +96,7 @@ def canonical_profile() -> RunProfile:
         require_dual_witness=True,
         witness_min_gap_s=3.0,
         require_team_for_jersey_discount=True,
+        state_aware_team_rules=False,
     )
 
 

@@ -8,9 +8,9 @@
 schema: arm-config-v1
 name: arm-l2g-baseline
 description: >-
-  L2g stack without any of the 2026-12-02 fixes: strict policy, cross-clip team
-  model and post-L1a stitch on; report-only consistency gate and drift trim off.
-  Same-session reference for arm1-fixed.
+  L2g stack without any of the 2026-12-02/03 fixes: strict policy, cross-clip
+  team model and post-L1a stitch on; report-only consistency gate, drift trim
+  and state-aware team rules off.  Same-session reference for arm1-fixed.
 clips: ["3", "6", "11", "20", "30", "37", "43", "50", "63", "68"]
 env:
   PLAYER_LIBRARY_DECISION_MODE: legacy
@@ -21,7 +21,7 @@ env:
   PLAYER_LIBRARY_SEGMENT_TRIM_SCORES: null
 profile:
   name: canonical-d
-  sha256: 08d1717df2b719f31d6ccdd514c7213584acc262a7a047724cbf90543c370136
+  sha256: 29c3b252526865cd7d9a52524aa445582cd907b823c6eda53131b07e8b2de389
 entries:
   scripts/ingest_lal_min_162.py:
     flags:
@@ -33,6 +33,7 @@ entries:
       --cross-clip-team-model: true
       --stitch-after-l1a: true
       --number-timeline-rescue: false
+      --state-aware-team-rules: false
   run_real_batches.py:
     flags:
       --appearance-backend: vit
@@ -44,6 +45,7 @@ entries:
       --promote-pending-boundaries: false
       --consistency-gate: false
       --no-role-team-admission: false
+      --state-aware-team-rules: false
 expected_blocks:
   status: pending-remeasure
   segments: 234

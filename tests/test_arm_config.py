@@ -51,6 +51,7 @@ INGEST_FLAGS = {
     "--cross-clip-team-model",
     "--stitch-after-l1a",
     "--number-timeline-rescue",
+    "--state-aware-team-rules",
 }
 BATCHES_FLAGS = {
     "--appearance-backend",
@@ -62,6 +63,7 @@ BATCHES_FLAGS = {
     "--promote-pending-boundaries",
     "--consistency-gate",
     "--no-role-team-admission",
+    "--state-aware-team-rules",
 }
 EXPECTED_FLAGS = {
     "scripts/ingest_lal_min_162.py": INGEST_FLAGS,
@@ -81,6 +83,7 @@ BEHAVIOUR_DESTS = {
     "stitch_after_l1a",
     "number_timeline_rescue",
     "no_role_team_admission",
+    "state_aware_team_rules",
 }
 
 
@@ -290,16 +293,16 @@ def test_unknown_flag_is_refused(tmp_path: Path) -> None:
         )
 
 
-def test_unwired_registered_switch_is_refused(tmp_path: Path) -> None:
+def test_switch_registered_for_another_entry_is_refused(tmp_path: Path) -> None:
     payload = _arm_payload()
-    payload["entries"]["scripts/ingest_lal_min_162.py"]["flags"]["--state-aware-team-rules"] = False
+    payload["entries"]["run_real_batches.py"]["flags"]["--cross-clip-team-model"] = False
     directory = _write_arm(tmp_path, "arm0", payload)
     with pytest.raises(ArmConfigError, match="no parameter"):
         resolve_arm(
             "arm0",
-            _parser("scripts/ingest_lal_min_162.py"),
-            "scripts/ingest_lal_min_162.py",
-            argv=RUNTIME["scripts/ingest_lal_min_162.py"],
+            _parser("run_real_batches.py"),
+            "run_real_batches.py",
+            argv=RUNTIME["run_real_batches.py"],
             directory=directory,
         )
 
@@ -337,10 +340,48 @@ def test_unregistered_env_variable_is_refused(tmp_path: Path) -> None:
         load_arm("arm0", directory)
 
 
-def test_generated_switches_reject_a_hand_injected_unexposed_switch() -> None:
+def test_generated_switches_reject_a_hand_injected_unexposed_switch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from dataclasses import replace
+
+    from app.features import switch_registry
+
+    hidden = replace(
+        switch_registry.BY_NAME["state_aware_team_rules"],
+        exposed=False,
+        blocked_by="test-only",
+    )
+    monkeypatch.setitem(switch_registry.BY_MANIFEST_KEY, "state_aware_team_rules", hidden)
     parser = _parser("run_real_batches.py")
     namespace = parser.parse_args([])
     switches = generated_switches("run_real_batches.py", namespace, {})
-    assert "state_aware_team_rules" not in switches
+    assert switches["state_aware_team_rules"] is False
     errors = validate_manifest_switches({**switches, "state_aware_team_rules": True})
     assert errors and "state_aware_team_rules" in errors[0]
+
+
+def test_exposed_state_aware_switch_is_generated_and_accepted() -> None:
+    parser = _parser("run_real_batches.py")
+    namespace = parser.parse_args(["--state-aware-team-rules"])
+    switches = generated_switches("run_real_batches.py", namespace, {})
+    assert switches["state_aware_team_rules"] is True
+    assert validate_manifest_switches(switches, entry="run_real_batches.py") == []
+
+
+def test_arm1_turns_state_aware_on_and_l2g_baseline_pins_it_off() -> None:
+    parser = _parser("run_real_batches.py")
+    _, arm1, arm1_manifest = resolve_arm(
+        "arm1-fixed", parser, "run_real_batches.py", argv=RUNTIME["run_real_batches.py"], environ={}
+    )
+    _, baseline, baseline_manifest = resolve_arm(
+        "arm-l2g-baseline",
+        parser,
+        "run_real_batches.py",
+        argv=RUNTIME["run_real_batches.py"],
+        environ={},
+    )
+    assert arm1.state_aware_team_rules is True
+    assert arm1_manifest["switches"]["state_aware_team_rules"] is True
+    assert baseline.state_aware_team_rules is False
+    assert baseline_manifest["switches"]["state_aware_team_rules"] is False

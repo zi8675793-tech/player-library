@@ -118,6 +118,14 @@ def main() -> int:
     parser.add_argument("--out", type=Path, required=True, help="New output directory")
     parser.add_argument("--jersey-discount-cap", type=float, default=None)
     parser.add_argument("--require-team-for-jersey-discount", action="store_true")
+    parser.add_argument(
+        "--state-aware-team-rules",
+        action="store_true",
+        help=(
+            "Replay with state-aware team rules (default off). The frozen gallery "
+            "persists no MatchTeamModel, so every label is UNKNOWN to the bridge"
+        ),
+    )
     parser.add_argument("--skip-short-pass", action="store_true")
     args = parser.parse_args()
 
@@ -180,6 +188,8 @@ def main() -> int:
             roles=roles,
             teams=teams,
             require_dual_witness=bool(frozen["require_dual_witness"]),
+            state_aware_team_rules=args.state_aware_team_rules,
+            team_model=None,
             **overrides,
         )
         reconcile = reconcile_canonical_revision(db, match_id=args.match_id, matcher=matcher)
@@ -212,6 +222,7 @@ def main() -> int:
         "frozen_config": dict(frozen),
         "jersey_discount_raw_cap": matcher.jersey_discount_raw_cap,
         "require_team_for_jersey_discount": matcher.require_team_for_jersey_discount,
+        "state_aware_team_rules": matcher.state_aware_team_rules,
         "skip_short_pass": args.skip_short_pass,
         "replay_dropped_triggers": dropped_triggers,
         "evidence": {

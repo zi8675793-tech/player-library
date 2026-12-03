@@ -212,19 +212,27 @@ SWITCHES: tuple[SwitchSpec, ...] = (
             "tests/test_segment_consistency.py::test_missing_analysis_or_audit_mount_is_an_error",
         ),
     ),
-    # -- Engine-only switches: registered so a manifest cannot pretend ------
+    # -- State-aware team rules (exposed through the canonical profile) ------
     SwitchSpec(
         name="state_aware_team_rules",
-        description="State-aware team hard rules consuming L0 State/reliability.",
+        description=(
+            "Consume L0 team State/reliability in matching: only CONFIRMED labels "
+            "are hard team conflicts, collapsed/low-reliability labels soften to a "
+            "finite penalty and close the jersey-number discount; default off."
+        ),
         kind="cli",
         default=False,
         engine_module="app.identity.matching",
         engine_symbol="IncrementalMatcher",
         engine_param="state_aware_team_rules",
-        exposed=False,
-        blocked_by="canonical profile does not pass state_aware_team_rules to IncrementalMatcher.",
+        entries=(
+            EntrySwitch("run_real_batches.py", flag="--state-aware-team-rules"),
+            EntrySwitch("scripts/ingest_lal_min_162.py", flag="--state-aware-team-rules"),
+        ),
         proofs=(
             "tests/test_state_aware_team_rules.py::test_disabled_switch_is_byte_equivalent_to_legacy_on_score_details",
+            "tests/test_state_aware_team_rules.py::test_canonical_profile_pins_the_switch_off_and_plan_is_unchanged",
+            "tests/test_state_aware_team_rules.py::test_arm_manifests_record_the_switch_state",
         ),
     ),
     # -- Environment switches (process-wide, read by the shared pipeline) ---

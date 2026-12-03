@@ -122,6 +122,15 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Device for the number-timeline rescue (defaults to --device)",
     )
+    parser.add_argument(
+        "--state-aware-team-rules",
+        action="store_true",
+        help=(
+            "Opt-in: record that matching must consume L0 team State/reliability. "
+            "This entry writes machine evidence; the canonical profile carries the "
+            "same switch to IncrementalMatcher, default off"
+        ),
+    )
     return parser
 
 
@@ -222,6 +231,10 @@ def run(args: argparse.Namespace) -> None:
         "appearance_backend": args.appearance_backend,
         "ocr_backend": args.ocr_backend,
         "strict_switch_policy": bool(args.strict_switch_policy),
+        # Machine evidence only: no matcher runs here. The flag is recorded so a
+        # later matching/replay step can honour it and arm manifests can prove
+        # it was parsed, not hand-written.
+        "state_aware_team_rules": bool(args.state_aware_team_rules),
         **({"consistency_gate": True} if args.consistency_gate else {}),
         "cross_clip_team_model": bool(args.cross_clip_team_model),
         "stitch_after_l1a": bool(args.stitch_after_l1a),

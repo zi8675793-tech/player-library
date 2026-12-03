@@ -904,8 +904,10 @@ def _dual_stream_reassess(snapshot, primary, segments, features, matcher, base_e
         high_confidence_margin=matcher.high_confidence_margin,
         transition_segments=matcher.transition_segments,
         roles=matcher.roles,
-        teams=matcher.teams,
+        teams=matcher.raw_teams,
         require_dual_witness=matcher.require_dual_witness,
+        state_aware_team_rules=matcher.state_aware_team_rules,
+        team_model=matcher.team_model,
     )
     canon_assignments, canon_gallery, canon_decisions = recompute_canonical(
         segments,
@@ -1450,7 +1452,7 @@ def update_dual_stream(
         )
         matcher.transition_segments.update(snapshot.transition_segments)
         matcher.roles = {**snapshot.roles, **matcher.roles}
-        matcher.teams = {**snapshot.teams, **matcher.teams}
+        matcher.register_teams({**snapshot.teams, **matcher.raw_teams})
         prior = find_dual_stream_operation(connection, match_id, request_id=request_id)
         if prior is not None and prior["input_fingerprint"] != fingerprint:
             raise StorageConflict("request_id was already used for different input content")
@@ -1658,7 +1660,7 @@ def reconcile_canonical_revision(
         else:
             matcher.transition_segments.update(snapshot.transition_segments)
             matcher.roles = {**snapshot.roles, **matcher.roles}
-            matcher.teams = {**snapshot.teams, **matcher.teams}
+            matcher.register_teams({**snapshot.teams, **matcher.raw_teams})
 
         base_engine = SpatioTemporalConstraintEngine(
             segments=segments,
@@ -1924,7 +1926,7 @@ def assign_post_canonical_short_queries(
         else:
             matcher.transition_segments.update(snapshot.transition_segments)
             matcher.roles = {**snapshot.roles, **matcher.roles}
-            matcher.teams = {**snapshot.teams, **matcher.teams}
+            matcher.register_teams({**snapshot.teams, **matcher.raw_teams})
 
         segments = snapshot.segments
         features = snapshot.features

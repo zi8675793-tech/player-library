@@ -92,7 +92,7 @@
 | 参数 | 当前值 | 来源 |
 |---|---|---|
 | `name` | `canonical-d` | `app/features/run_profile.py` |
-| `version` | `2026-12-01` | `app/features/run_profile.py` |
+| `version` | `2026-12-03` | `app/features/run_profile.py` |
 | `appearance_backend` | `vit` | `app/features/run_profile.py` |
 | `ocr_backend` | `ebqwen` | `app/features/run_profile.py` |
 | `gta_split` | True | `app/features/run_profile.py` |
@@ -108,7 +108,8 @@
 | `require_dual_witness` | True | `app/features/run_profile.py` |
 | `witness_min_gap_s` | 3 | `app/features/run_profile.py` |
 | `require_team_for_jersey_discount` | True | `app/features/run_profile.py` |
-| `profile_sha256` | `08d1717df2b719f31d6ccdd514c7213584acc262a7a047724cbf90543c370136` | `app/features/run_profile.py` |
+| `state_aware_team_rules` | False | `app/features/run_profile.py` |
+| `profile_sha256` | `29c3b252526865cd7d9a52524aa445582cd907b823c6eda53131b07e8b2de389` | `app/features/run_profile.py` |
 | `gta_split` | True | `run_real_batches.py` |
 | `role_team_admission` | True | `run_real_batches.py` |
 

@@ -2439,6 +2439,7 @@ def run_inference_batches(
     strict_switch_policy: bool = False,
     promote_pending_boundaries: bool = False,
     consistency_gate: bool = False,
+    state_aware_team_rules: bool = False,
 ) -> Path:
     if promote_pending_boundaries and not strict_switch_policy:
         raise ValueError("--promote-pending-boundaries requires --strict-switch-policy")
@@ -2495,6 +2496,7 @@ def run_inference_batches(
             "ocr_backend": ocr_backend,
             "gta_split": gta_split,
             "role_team_admission": role_team_admission,
+            "state_aware_team_rules": state_aware_team_rules,
         }.items()
         if getattr(profile, key) != value
     }
@@ -2630,7 +2632,9 @@ def run_inference_batches(
         jersey_extractor=jersey_extractor,
         appearance_extractor=shared_appearance,
     )
-    matcher = IncrementalMatcher(**profile.matcher_kwargs())
+    matcher = IncrementalMatcher(
+        **{**profile.matcher_kwargs(), "state_aware_team_rules": state_aware_team_rules}
+    )
     team_model = _load_team_model_file(run_dir) if role_team_admission else None
     segment_semantics: dict[str, list[dict]] = {}
     segment_team: dict[str, str] = {}
@@ -2911,6 +2915,15 @@ def build_parser() -> argparse.ArgumentParser:
             "(default: enabled; cross-team/referee blocks and same-team jersey discount)"
         ),
     )
+    parser.add_argument(
+        "--state-aware-team-rules",
+        action="store_true",
+        help=(
+            "Opt-in: consume L0 team State/reliability in matching. Only CONFIRMED "
+            "labels are hard team conflicts; collapsed/low-reliability labels soften "
+            "to a finite penalty and close the jersey-number discount; default off"
+        ),
+    )
     return parser
 
 
@@ -2934,6 +2947,7 @@ def main():
         strict_switch_policy=args.strict_switch_policy,
         promote_pending_boundaries=args.promote_pending_boundaries,
         consistency_gate=args.consistency_gate,
+        state_aware_team_rules=args.state_aware_team_rules,
     )
     if arm_manifest is not None and isinstance(run_dir, Path):
         write_manifest(Path(run_dir) / "arm-manifest.json", arm_manifest)
