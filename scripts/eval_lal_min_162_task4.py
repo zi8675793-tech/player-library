@@ -36,6 +36,7 @@ from typing import Any
 import cv2
 
 from app.evaluation.golden_freeze import blind_inputs, read_json, sha, write_json, write_jsonl
+from app.features.jersey_team import MatchTeamModel
 from app.features.role_team import classify_corpus_roles_and_teams
 from app.features.run_profile import canonical_profile
 from app.identity.constraints import SpatioTemporalConstraintEngine
@@ -51,6 +52,7 @@ from app.workflows.incremental import (
     reconcile_canonical_revision,
 )
 from scripts.legacy_lal_min_role_team import classify_role_and_team_from_crops
+from scripts.rebuild_and_audit_full_162 import build_matcher_kwargs, write_matcher_receipts
 
 MATCH_ID = "20250501_LAL_MIN"
 DEFAULT_PANEL = Path("var/lal-min-gold/run-20261124T113857Z/visual")
@@ -197,6 +199,7 @@ def export_gallery(
     roles: dict[str, str],
     teams: dict[str, str],
     transitions: set[str],
+    matcher_kwargs: dict[str, Any],
 ) -> tuple[dict[str, Any], Any]:
     snapshot = read_dual_stream_snapshot(db, MATCH_ID)
     profiles = {profile.player_id: profile for profile in snapshot.players}
@@ -277,7 +280,7 @@ def export_gallery(
         "run_profile": {**canonical_profile().to_dict(), "sha256": canonical_profile().sha256()},
         "labels_read": False,
     }
-    write_json(out / "summary.json", summary)
+    write_matcher_receipts(out, summary, matcher_kwargs, source_run=source)
     return summary, snapshot
 
 
@@ -625,13 +628,18 @@ def main() -> int:
                 flush=True,
             )
             t0 = time.monotonic()
-            profile = canonical_profile()
-            matcher = IncrementalMatcher(
-                **profile.matcher_kwargs(),
+            model_path = source / "team-model.json"
+            team_model = (
+                MatchTeamModel.from_dict(read_json(model_path)) if model_path.is_file() else None
+            )
+            matcher_kwargs = build_matcher_kwargs(
+                source,
+                team_model=team_model,
                 transition_segments=transitions,
                 roles=roles,
                 teams=teams,
             )
+            matcher = IncrementalMatcher(**matcher_kwargs)
             reconcile_canonical_revision(db, match_id=MATCH_ID, matcher=matcher)
             short_resp = assign_post_canonical_short_queries(db, match_id=MATCH_ID, matcher=matcher)
             final_rev = short_resp.revision
@@ -641,7 +649,15 @@ def main() -> int:
             if integrity != "ok" or fk_errs:
                 raise ValueError(f"SQLite integrity failure: {integrity}, fk={fk_errs}")
             summary, final_snap = export_gallery(
-                out, db, source, final_rev, list(receipts), roles, teams, transitions
+                out,
+                db,
+                source,
+                final_rev,
+                list(receipts),
+                roles,
+                teams,
+                transitions,
+                matcher_kwargs,
             )
             checks = run_hard_machine_checks(final_snap, roles, teams, transitions)
 
@@ -676,6 +692,7 @@ def main() -> int:
                 for name in (
                     "player-library.sqlite3",
                     "summary.json",
+                    "run-config.json",
                     "predictions.jsonl",
                     "segments.csv",
                     "role-team.json",

@@ -24,6 +24,7 @@ import cv2
 
 from app.features.jersey_team import (
     GarmentObservation,
+    MatchTeamModel,
     classify_segment_semantics,
     detect_corpus_team_collapse,
     learn_match_team_model,
@@ -40,6 +41,80 @@ from app.identity.matching import (
 )
 from app.storage.dual_stream import read_dual_stream_snapshot
 from app.workflows.incremental import reconcile_canonical_revision
+
+
+def build_matcher_kwargs(
+    run_dir: Path,
+    *,
+    team_model: MatchTeamModel | None,
+    transition_segments: set[str],
+    roles: dict[str, str],
+    teams: dict[str, str],
+) -> dict[str, Any]:
+    """Resolve the same effective matching configuration for eval and rebuild.
+
+    Ingest records the switch at the run-config root; arm manifests record it
+    under switches. Explicit values must agree, so neither receipt can silently
+    override the other. Missing values retain the historical false behaviour.
+    """
+    declared: list[tuple[str, bool]] = []
+    key = "state_aware_team_rules"
+    for name in ("run-config.json", "arm-manifest.json"):
+        path = run_dir / name
+        if not path.is_file():
+            continue
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(payload, dict):
+            raise ValueError(f"{path}: expected a JSON object")
+        switches = payload.get("switches", {})
+        if not isinstance(switches, dict):
+            raise ValueError(f"{path}: switches must be a JSON object")
+        for location, values in (("", payload), ("switches.", switches)):
+            if key not in values:
+                continue
+            value = values[key]
+            if type(value) is not bool:
+                raise ValueError(f"{path}: {location}{key} must be bool")
+            declared.append((f"{path}:{location}{key}", value))
+    if len({value for _, value in declared}) > 1:
+        raise ValueError(f"Conflicting {key} values: {declared}")
+    kwargs = canonical_profile().matcher_kwargs()
+    kwargs[key] = declared[0][1] if declared else False
+    return {
+        **kwargs,
+        "transition_segments": transition_segments,
+        "roles": roles,
+        "teams": teams,
+        "team_model": team_model,
+        "low_luminance_teams": set(low_luminance_team_labels(team_model)),
+    }
+
+
+def write_matcher_receipts(
+    out: Path, summary: dict[str, Any], matcher_kwargs: dict[str, Any], *, source_run: Path
+) -> None:
+    """Persist the actual constructor arguments, including sorted label sets."""
+    effective = {
+        key: sorted(value)
+        if isinstance(value, set)
+        else value.to_dict()
+        if isinstance(value, MatchTeamModel)
+        else value
+        for key, value in matcher_kwargs.items()
+    }
+    receipt = {
+        "matcher_kwargs": effective,
+        "state_aware_team_rules": effective["state_aware_team_rules"],
+        "low_luminance_teams": effective["low_luminance_teams"],
+    }
+    summary.update(receipt)
+    config_path = out / "run-config.json"
+    config = json.loads(config_path.read_text(encoding="utf-8")) if config_path.is_file() else {}
+    for path, payload in (
+        (out / "summary.json", summary),
+        (config_path, {**config, "source_run": str(source_run), **receipt}),
+    ):
+        path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 def compute_sha256(path: Path) -> str:
@@ -173,14 +248,14 @@ def main() -> int:
     print("=" * 80)
 
     profile = canonical_profile()
-    low_luminance_teams = set(low_luminance_team_labels(team_model))
-    matcher = IncrementalMatcher(
-        **profile.matcher_kwargs(),
+    matcher_kwargs = build_matcher_kwargs(
+        source_run,
+        team_model=team_model,
         transition_segments=transition_sids,
         roles=roles,
         teams=teams,
-        low_luminance_teams=low_luminance_teams,
     )
+    matcher = IncrementalMatcher(**matcher_kwargs)
 
     db_conn = sqlite3.connect(target_db_path)
     t_recon0 = time.time()
@@ -627,11 +702,9 @@ def main() -> int:
         "reconciliation_time_seconds": round(t_recon1 - t_recon0, 2),
         "total_elapsed_seconds": round(time.time() - t_start, 2),
         "team_model": team_model.to_dict() if team_model is not None else None,
-        "low_luminance_teams": sorted(low_luminance_teams),
         "run_profile": {**profile.to_dict(), "sha256": profile.sha256()},
     }
-    with open(summary_path, "w", encoding="utf-8") as f:
-        json.dump(summary_payload, f, indent=2, ensure_ascii=False)
+    write_matcher_receipts(delivery_run_dir, summary_payload, matcher_kwargs, source_run=source_run)
     print(f"Wrote summary.json: {summary_path}")
 
     # 5. artifact-hashes.json
@@ -641,6 +714,7 @@ def main() -> int:
         "segments.csv",
         "quality-audit-results.json",
         "summary.json",
+        "run-config.json",
     ]
     hashes = {}
     for name in artifacts:
