@@ -173,12 +173,13 @@ def main() -> int:
     print("=" * 80)
 
     profile = canonical_profile()
+    low_luminance_teams = set(low_luminance_team_labels(team_model))
     matcher = IncrementalMatcher(
         **profile.matcher_kwargs(),
         transition_segments=transition_sids,
         roles=roles,
         teams=teams,
-        low_luminance_teams=set(low_luminance_team_labels(team_model)),
+        low_luminance_teams=low_luminance_teams,
     )
 
     db_conn = sqlite3.connect(target_db_path)
@@ -625,6 +626,8 @@ def main() -> int:
         ],
         "reconciliation_time_seconds": round(t_recon1 - t_recon0, 2),
         "total_elapsed_seconds": round(time.time() - t_start, 2),
+        "team_model": team_model.to_dict() if team_model is not None else None,
+        "low_luminance_teams": sorted(low_luminance_teams),
         "run_profile": {**profile.to_dict(), "sha256": profile.sha256()},
     }
     with open(summary_path, "w", encoding="utf-8") as f:

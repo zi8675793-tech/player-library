@@ -95,10 +95,7 @@ from app.features.models.ebqwen import (  # noqa: E402
     validate_bf16_device,
 )
 from app.features.ocr_calibration import ScoreCalibration  # noqa: E402
-from app.features.role_team import (  # noqa: E402
-    classify_role_from_crop,
-    classify_team_from_crop,
-)
+from app.features.role_team import classify_role_from_crop  # noqa: E402
 from app.features.run_profile import canonical_profile  # noqa: E402
 from app.features.split import (  # noqa: E402
     ChangePoint,
@@ -447,19 +444,6 @@ def _extract_norm_emb(
             return _normalize_vector(encode(np.ascontiguousarray(rgb, dtype=np.uint8)))
         except Exception:
             return None
-
-
-def _crop_role_and_team(
-    bgr: np.ndarray,
-    *,
-    bbox_xyxy: Sequence[float] | None = None,
-    frame_height: int | None = None,
-) -> tuple[str, str]:
-    role = classify_role_from_crop(bgr, bbox_xyxy=bbox_xyxy, frame_height=frame_height).role
-    team = classify_team_from_crop(
-        bgr, is_referee=(role == "referee"), bbox_xyxy=bbox_xyxy, frame_height=frame_height
-    ).team
-    return role, team
 
 
 def _team_model_conflict(
@@ -2386,12 +2370,16 @@ def _role_team_admission_round(
     isolated = sorted(set(resplit) | set(non_player))
     if isolated:
         matcher.register_transition_segments(isolated)
-    if team_model is not None:
-        matcher.low_luminance_teams = set(low_luminance_team_labels(team_model))
+    # The dark-team special case is derived only from this match's model.  An
+    # absent model means no special case (never a club-name fallback), and the
+    # exact set handed to the matcher is recorded in the admission ledger.
+    dark_teams = set(low_luminance_team_labels(team_model))
+    matcher.low_luminance_teams = dark_teams
     ledger = {
         "clip": clip,
         "samples_used": update_info,
         "team_labels": [team_model.labels[0], team_model.labels[1]] if team_model else [],
+        "low_luminance_teams": sorted(dark_teams),
         "collapsed": bool(team_model.collapsed) if team_model else None,
         "usable": bool(usable),
         "degraded_team_mode": bool(degraded_mode),
@@ -2812,6 +2800,7 @@ def run_inference_batches(
             "team_admission": {
                 "enabled": bool(role_team_admission),
                 "model": team_model.to_dict() if team_model else None,
+                "low_luminance_teams": sorted(getattr(matcher, "low_luminance_teams", set())),
                 "collapsed": bool(team_model_collapsed),
                 "counts": dict(team_label_counts),
                 "reviewed_previous_teams": team_review,

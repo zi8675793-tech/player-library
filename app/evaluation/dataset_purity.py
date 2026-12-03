@@ -35,7 +35,7 @@ def file_sha256(path: Path) -> str:
 
 
 def normalize_identity(raw: str) -> str:
-    """Canonicalize ``20250501_LAL_MIN:LAL:23`` and ``LAL 23`` to ``LAL:23``."""
+    """Canonicalize ``GAME1:TEAM_A:23`` and ``TEAM_A 23`` to ``TEAM_A:23``."""
     text = (raw or "").strip()
     if not text:
         return ""

@@ -128,11 +128,7 @@ def _proposal(query, feature, team, views, distances, occupied, engine, matcher)
     farthest = max(d for d, _ in witnesses)
     winning_team = witnesses[0][1].team
     winning_number = witnesses[0][1].number
-    dark_teams = (
-        matcher.low_luminance_teams
-        if getattr(matcher, "low_luminance_teams", None) is not None
-        else {"MIN"}
-    )
+    dark_teams = getattr(matcher, "low_luminance_teams", None) or set()
     is_dark_jersey = str(team).upper() in dark_teams or str(winning_team).upper() in dark_teams
     gallery_numbers = {w.number for w in views if w.team == winning_team}
     single_digit_risk = _has_isolated_single_digit_risk(feature, number, confirmed, gallery_numbers)

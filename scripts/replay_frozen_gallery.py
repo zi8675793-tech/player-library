@@ -19,6 +19,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from app.features.jersey_team import MatchTeamModel, low_luminance_team_labels
 from app.identity.matching import IncrementalMatcher
 from app.storage.database import connect
 from app.storage.dual_stream import read_dual_stream_snapshot
@@ -127,6 +128,23 @@ def main() -> int:
         ),
     )
     parser.add_argument("--skip-short-pass", action="store_true")
+    parser.add_argument(
+        "--low-luminance-teams",
+        default="",
+        help=(
+            "Comma-separated team labels that receive the dark-team margin special "
+            "case. Default empty: no special case (no club-name fallback)."
+        ),
+    )
+    parser.add_argument(
+        "--team-model",
+        type=Path,
+        default=None,
+        help=(
+            "MatchTeamModel JSON whose learned dark labels supply the low-luminance "
+            "set (relative TEAM_A/TEAM_B labels, or the frozen gallery's vocabulary)."
+        ),
+    )
     args = parser.parse_args()
 
     source = args.gallery.resolve(strict=True)
@@ -176,6 +194,17 @@ def main() -> int:
         }
         if args.jersey_discount_cap is not None:
             overrides["jersey_discount_raw_cap"] = float(args.jersey_discount_cap)
+        low_luminance_teams = {
+            label.strip().upper() for label in args.low_luminance_teams.split(",") if label.strip()
+        }
+        team_model_sha256 = None
+        if args.team_model is not None:
+            team_model_path = args.team_model.resolve(strict=True)
+            team_model_sha256 = sha256(team_model_path)
+            team_model = MatchTeamModel.from_dict(
+                json.loads(team_model_path.read_text(encoding="utf-8"))
+            )
+            low_luminance_teams |= set(low_luminance_team_labels(team_model))
         matcher = IncrementalMatcher(
             distance_threshold=frozen["distance_threshold"],
             competitive_margin=frozen["competitive_margin"],
@@ -187,6 +216,7 @@ def main() -> int:
             transition_segments=transitions,
             roles=roles,
             teams=teams,
+            low_luminance_teams=low_luminance_teams,
             require_dual_witness=bool(frozen["require_dual_witness"]),
             state_aware_team_rules=args.state_aware_team_rules,
             team_model=None,
@@ -222,6 +252,8 @@ def main() -> int:
         "frozen_config": dict(frozen),
         "jersey_discount_raw_cap": matcher.jersey_discount_raw_cap,
         "require_team_for_jersey_discount": matcher.require_team_for_jersey_discount,
+        "low_luminance_teams": sorted(matcher.low_luminance_teams),
+        "team_model_sha256": team_model_sha256,
         "state_aware_team_rules": matcher.state_aware_team_rules,
         "skip_short_pass": args.skip_short_pass,
         "replay_dropped_triggers": dropped_triggers,

@@ -34,7 +34,8 @@
   - 模型快照写 `team-model.json` 并落库 `dual_stream_match_team_model`（迁移 016，按 revision 不可变）。
 - **`scripts/rebuild_and_audit_full_162.py`**：162 片段重放改为同一套每场模型、塌缩检测和同队优惠要求。
 - **短轨拼接/重复长轨抑制**：三处写死的 `LAL/MIN` 队别判断改为 `_team_model_conflict`（模型不可用时不做队别否决），角色冲突仍直接拒绝。
-- **深色队阈值**：`IncrementalMatcher.low_luminance_teams` 由模型躯干亮度给出；未设置时保留旧的 `MIN` 回退，`numbered_recovery` 与 canonical 补扫的深色队 margin 同步改为通用集合。
+- **深色队阈值**：`IncrementalMatcher.low_luminance_teams` 只由每场模型躯干亮度给出（`MatchTeamModel.low_luminance_labels()` / `low_luminance_team_labels()`）；未提供模型时为空集，即“无暗队特例”，不再有任何俱乐部字面量兜底。`numbered_recovery`、canonical 补扫与冻结库复放共用同一集合，准入 ledger（`team-admission-<clip>.json`）与 `real-run-summary.json` 记录实际传入的标签。
+- **旧俱乐部分类器下线**：`classify_team_from_crop` / `classify_role_and_team_from_crops` / `extract_segment_role_and_team` 仅保留在 `scripts/legacy_lal_min_role_team.py` 供历史评测脚本使用；`run_real_batches.py` 不再导入它们，`app/**/*.py` 不得出现任何俱乐部名称（`tests/test_no_club_literals.py` 扫描字符串与注释、零豁免）。
 - **裁判档保护**：登记了角色后，裁判档案不再接收 `unknown_role` 查询段（`role_conflict`），修掉“unknown 渗入裁判档”的泄漏路径。
 
 ## 5. 验证

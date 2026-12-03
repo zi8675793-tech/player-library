@@ -651,13 +651,12 @@ class IncrementalMatcher:
         self.team_model: TeamModelLike | None = team_model
         self.include_block_reasons = bool(include_block_reasons)
         self.teams: dict[str, str] = self._state_aware_team_view(self.raw_teams)
-        # None keeps the legacy club-specific default; a set (even empty) comes
-        # from the learned per-match model and replaces every fixed team name.
-        self.low_luminance_teams: set[str] | None = (
-            None
-            if low_luminance_teams is None
-            else {str(team).upper() for team in low_luminance_teams}
-        )
+        # Empty means "no dark-team special case". Production fills this from
+        # the per-match ``MatchTeamModel.low_luminance_labels()``; an unset
+        # matcher never assumes a club palette.
+        self.low_luminance_teams: set[str] = {
+            str(team).upper() for team in (low_luminance_teams or ())
+        }
 
     def _state_aware_team_view(self, teams: Mapping[str, str]) -> dict[str, str]:
         """Bare labels stay hard evidence only when the team model confirms them.
@@ -2204,9 +2203,7 @@ class IncrementalMatcher:
             target_bank = exemplar_bank.get(target_pid, {})
             q_team_upper = str(all_teams.get(sid, "")).upper()
             target_team_upper = str(target_bank.get("p_team", "")).upper()
-            dark_teams = (
-                self.low_luminance_teams if self.low_luminance_teams is not None else {"MIN"}
-            )
+            dark_teams = self.low_luminance_teams
             if (
                 (target_team_upper in dark_teams or q_team_upper in dark_teams)
                 and profile_seg_counts.get(target_pid, 0) >= 2

@@ -2,9 +2,9 @@
 
 The model is learned game by game from good-quality upper-body *and* shorts
 garment regions. It uses colour, fabric texture and garment-area coverage, and
-never assumes a particular club palette (no "Lakers gold" / "Timberwolves navy"
-priors). Each team keeps several prototypes so front/back views, home/away
-variants and lighting changes do not collapse into one vector.
+never assumes a particular club palette (no team-specific colour priors). Each
+team keeps several prototypes so front/back views, home/away variants and
+lighting changes do not collapse into one vector.
 
 Design rules enforced here:
 

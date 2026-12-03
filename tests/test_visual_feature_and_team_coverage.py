@@ -28,10 +28,7 @@ from app.features.dual_stream import (
     TrackObservation,
 )
 from app.features.jersey_number import JerseyNumberExtractor, JerseyNumberPrediction
-from app.features.role_team import (
-    classify_role_from_crop,
-    classify_team_from_crop,
-)
+from app.features.role_team import classify_role_from_crop
 from app.features.split import (
     _digits_compatible,
     detect_gap_change_points,
@@ -45,6 +42,7 @@ from app.identity.matching import (
     PlayerPrototype,
     _is_digit_compatible,
 )
+from scripts.legacy_lal_min_role_team import classify_team_from_crop
 
 
 def _make_solid_crop(color_bgr: tuple[int, int, int], h: int = 100, w: int = 60) -> np.ndarray:

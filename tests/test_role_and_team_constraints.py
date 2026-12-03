@@ -30,17 +30,17 @@ from app.features.dual_stream import (
     TrackletSegment,
     TrackObservation,
 )
-from app.features.role_team import (
-    classify_role_and_team_from_crops,
-    classify_role_from_crop,
-    classify_team_from_crop,
-)
+from app.features.role_team import classify_role_from_crop
 from app.identity.constraints import SpatioTemporalConstraintEngine
 from app.identity.matching import (
     DecisionOutcome,
     IncrementalMatcher,
     PlayerProfile,
     PlayerPrototype,
+)
+from scripts.legacy_lal_min_role_team import (
+    classify_role_and_team_from_crops,
+    classify_team_from_crop,
 )
 
 

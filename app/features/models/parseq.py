@@ -28,7 +28,7 @@ PRETRAINED_CHARSET_36 = "0123456789abcdefghijklmnopqrstuvwxyz"
 
 
 class DigitTokenizer:
-    """PARSeq-compatible tokenizer with [E] (EOS/empty), charset, [B] (BOS), [P] (PAD)."""
+    """PARSeq-compatible tokenizer with [E] (EOS/empty), charset, [B] (begin), [P] (PAD)."""
 
     EOS = "[E]"
     BOS = "[B]"

@@ -2128,11 +2128,7 @@ def assign_post_canonical_short_queries(
                             else (
                                 0.045
                                 if str(q_team).upper()
-                                in (
-                                    matcher.low_luminance_teams
-                                    if getattr(matcher, "low_luminance_teams", None) is not None
-                                    else {"MIN"}
-                                )
+                                in (getattr(matcher, "low_luminance_teams", None) or set())
                                 else 0.040
                             )
                         )

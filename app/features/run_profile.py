@@ -1,7 +1,7 @@
 """The single run profile for matching and segmentation entry points.
 
 The repository accumulated several "almost the same" matcher presets: the class
-default, the four-dataset baseline, the LAL-162 strict eval, the full rebuild and
+default, the four-dataset baseline, the 162-clip strict eval, the full rebuild and
 the workflow fallback.  This module freezes one profile and a sha256 over its
 canonical JSON so a run cannot silently differ from the one it claims to use.
 

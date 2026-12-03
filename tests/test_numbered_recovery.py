@@ -16,11 +16,22 @@ def numbered(part, number=15, distance=0.0):
     return replace(item, jersey=replace(item.jersey, votes={number: 2.85}))
 
 
-def recover(parts, evidence, assignments, *, teams=None, roles=None, transitions=(), players=None):
+def recover(
+    parts,
+    evidence,
+    assignments,
+    *,
+    teams=None,
+    roles=None,
+    transitions=(),
+    players=None,
+    low_luminance_teams=None,
+):
     matcher = IncrementalMatcher(
         teams={p.segment_id: "A" for p in parts} | (teams or {}),
         roles={p.segment_id: "player" for p in parts} | (roles or {}),
         transition_segments=transitions,
+        low_luminance_teams=low_luminance_teams,
     )
     return recover_numbered_matches(
         parts,
@@ -178,7 +189,7 @@ def test_trial_database_preserves_source_history_and_replay(tmp_path):
         recover_gallery(base, "match", expected, trial)
 
 
-def test_min_dark_jersey_blocks_high_confidence_margin_and_tightens_distance():
+def test_model_supplied_dark_team_blocks_high_confidence_margin_and_tightens_distance():
     a1, a2, b1, b2, q = track("a"), track("b"), track("c"), track("d"), track("q")
     owners = {
         a1.segment_id: "p10",
@@ -200,6 +211,7 @@ def test_min_dark_jersey_blocks_high_confidence_margin_and_tightens_distance():
         ],
         owners,
         teams={s.segment_id: "MIN" for s in (a1, a2, b1, b2, q)},
+        low_luminance_teams={"MIN"},
         players=players,
     )
     assert not far_min
@@ -216,6 +228,7 @@ def test_min_dark_jersey_blocks_high_confidence_margin_and_tightens_distance():
         ],
         owners,
         teams={s.segment_id: "MIN" for s in (a1, a2, b1, b2, q)},
+        low_luminance_teams={"MIN"},
         players=players,
     )
     assert not low_margin_min
@@ -232,6 +245,7 @@ def test_min_dark_jersey_blocks_high_confidence_margin_and_tightens_distance():
         ],
         owners,
         teams={s.segment_id: "MIN" for s in (a1, a2, b1, b2, q)},
+        low_luminance_teams={"MIN"},
         players=players,
     )
     assert clear_min[q.segment_id].target_player_id == "p10"
@@ -282,6 +296,7 @@ def test_isolated_single_digit_zero_against_ten_requires_full_margin_and_tight_d
         ],
         owners,
         teams={s.segment_id: "MIN" for s in (a1, a2, b1, b2, q)},
+        low_luminance_teams={"MIN"},
         players=players,
     )
     assert not close_super_rival
@@ -298,6 +313,7 @@ def test_isolated_single_digit_zero_against_ten_requires_full_margin_and_tight_d
         ],
         owners,
         teams={s.segment_id: "MIN" for s in (a1, a2, b1, b2, q)},
+        low_luminance_teams={"MIN"},
         players=players,
     )
     assert clean_zero[q.segment_id].target_player_id == "p0"

@@ -36,10 +36,7 @@ from typing import Any
 import cv2
 
 from app.evaluation.golden_freeze import blind_inputs, read_json, sha, write_json, write_jsonl
-from app.features.role_team import (
-    classify_corpus_roles_and_teams,
-    classify_role_and_team_from_crops,
-)
+from app.features.role_team import classify_corpus_roles_and_teams
 from app.features.run_profile import canonical_profile
 from app.identity.constraints import SpatioTemporalConstraintEngine
 from app.identity.matching import (
@@ -53,6 +50,7 @@ from app.workflows.incremental import (
     assign_post_canonical_short_queries,
     reconcile_canonical_revision,
 )
+from scripts.legacy_lal_min_role_team import classify_role_and_team_from_crops
 
 MATCH_ID = "20250501_LAL_MIN"
 DEFAULT_PANEL = Path("var/lal-min-gold/run-20261124T113857Z/visual")

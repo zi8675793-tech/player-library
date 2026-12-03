@@ -2,8 +2,8 @@
 
 Aggregates verified evaluation outputs across:
 1. test10 (GT-join purity, optional 70-denom benchmark, optional paired blind audit)
-2. LAL-MIN 162 (GT-join purity, corpus coverage, hard conflicts)
-3. OKC-DEN 224 (GT-join purity, corpus completeness check, hard conflicts)
+2. 162-clip local corpus (GT-join purity, corpus coverage, hard conflicts)
+3. 224-clip cross-game corpus (GT-join purity, corpus completeness check, hard conflicts)
 4. MuPNIT 5 games (per-game + pooled box-level scoring, plus two-stage L2 gate)
 
 Missing or partial datasets are explicitly marked BLOCKED or PENDING rather than

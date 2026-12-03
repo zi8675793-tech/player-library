@@ -220,9 +220,50 @@ def test_one_sided_visible_segments_do_not_poison_healthy_match_model() -> None:
 
 def test_low_luminance_team_labels_are_configurable() -> None:
     default = IncrementalMatcher()
-    assert default.low_luminance_teams is None  # legacy fallback stays intact
+    assert default.low_luminance_teams == set()  # no club fallback, no dark-team case
     custom = IncrementalMatcher(low_luminance_teams=("TEAM_B",))
     assert custom.low_luminance_teams == {"TEAM_B"}
+    empty = IncrementalMatcher(low_luminance_teams=())
+    assert empty.low_luminance_teams == set()
+
+
+def test_admission_ledger_records_model_low_luminance_set() -> None:
+    from run_real_batches import _role_team_admission_round
+
+    model = MatchTeamModel.from_dict(
+        {
+            "labels": ["TEAM_A", "TEAM_B"],
+            "prototypes": [
+                [{"centroid": [40.0, 8.0, 20.0, 60.0, 5.0, 10.0, 9.0], "count": 10, "spread": 3.0}],
+                [
+                    {
+                        "centroid": [160.0, 2.0, -12.0, 30.0, 1.0, -6.0, 14.0],
+                        "count": 9,
+                        "spread": 4.0,
+                    }
+                ],
+            ],
+            "inter_team_distance": 120.0,
+            "reliability": 0.9,
+            "collapsed": False,
+            "reasons": [],
+            "sample_count": 19,
+            "team_counts": [10, 9],
+            "accept_radius": 45.0,
+            "min_margin": 9.0,
+        }
+    )
+    matcher = IncrementalMatcher()
+    _model, ledger, _review, _counts = _role_team_admission_round(
+        matcher=matcher,
+        team_model=model,
+        semantics={},
+        team_store={},
+        current_ids=[],
+        clip="x",
+    )
+    assert ledger["low_luminance_teams"] == ["TEAM_A"]
+    assert matcher.low_luminance_teams == {"TEAM_A"}
 
 
 def test_team_model_round_trips_through_sqlite(tmp_path) -> None:
