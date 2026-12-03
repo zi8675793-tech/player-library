@@ -1,21 +1,20 @@
-"""Opt-in, label-free within-segment conflict proposals; missing evidence is neutral.
+"""Opt-in, label-free within-segment analysis; missing evidence is neutral.
 
-All thresholds come from the versioned SwitchPolicy. Team distance is total
-variation from the dominant team's one-hot posterior. Consecutive means actual
+All report thresholds come from the versioned SwitchPolicy. Team distance is
+relative to the dominant team's one-hot posterior. Consecutive means actual
 video frames, not adjacent observations separated by a tracking gap.
-Arbitration additionally requires corroborating streams, not just colour.
 DriftScorer is injected explicitly; this module never creates a GPU backend.
 
-Call split_track_observations(consistency_gate=True, consistency_context=ctx).
-The caller must register ctx.pending_segment_ids with the matcher, and persist
-ctx.audits, just as for TrimContext. No frozen segment fields are changed.
+The context only records audits. Entry points persist them through
+bind_consistency_audits in the same immutable transaction mechanism as trim
+audits. Analysis cannot split, defer, relabel, or change matcher eligibility.
 """
 
 from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 import cv2
@@ -30,12 +29,7 @@ from app.features.jersey_team import (
     extract_garment_observation,
 )
 from app.features.segment_trim import segment_from_rows
-from app.features.switch_arbiter import (
-    SwitchArbiter,
-    SwitchDecision,
-    SwitchPolicy,
-    split_candidate_from_consistency,
-)
+from app.features.switch_arbiter import SwitchPolicy
 from app.features.track_drift import (
     CropInput,
     DriftScorer,
@@ -60,26 +54,9 @@ class FrameConsistency:
 
 
 @dataclass(frozen=True)
-class ConsistencyCandidate:
-    left_frame: int
-    right_frame: int
-    conflict_frames: tuple[int, ...]
-    support: int  # maximum simultaneous independent streams in the conflict run
-    boundary_usable: bool
-    triggers: tuple[str, ...]
-    frames: tuple[FrameConsistency, ...]
-    left_number: int | None = None
-    right_number: int | None = None
-    left_support_frames: int = 0
-    right_support_frames: int = 0
-    left_self_consistent: bool = False
-    right_self_consistent: bool = False
-
-
-@dataclass(frozen=True)
 class ConsistencyResult:
     frames: tuple[FrameConsistency, ...]
-    candidates: tuple[ConsistencyCandidate, ...]
+    triggers: tuple[str, ...]
     conflict_count: int
     max_consecutive: int
     dominant_team: int | None
@@ -110,235 +87,6 @@ def _dominant(votes: Counter, policy: SwitchPolicy) -> int | None:
     return leaders[0][0]
 
 
-def boundary_side_support(
-    frames: tuple[FrameConsistency, ...],
-    left: int,
-    right: int,
-) -> tuple[tuple[int, bool, int | None, int | None], ...]:
-    """Count observed semantic support in the adjacent runs, never across a conflict.
-
-    Unknown frames are neutral and do not count as support. A side containing
-    contradictory strong team or number readings is not self-consistent; no
-    majority vote is allowed to conceal a second person on that side.
-    """
-    split = next(i for i, f in enumerate(frames) if f.frame_idx == right)
-    parts = []
-    for indexes in (range(split - 1, -1, -1), range(split, len(frames))):
-        part = []
-        for i in indexes:
-            if part and frames[i].conflict != part[-1].conflict:
-                break
-            part.append(frames[i])
-        teams = [
-            int(f.team_posterior[1] > f.team_posterior[0])
-            for f in part
-            if f.team_posterior is not None and f.team_posterior[0] != f.team_posterior[1]
-        ]
-        numbers = [f.number for f in part if f.number is not None]
-        consistent = bool(teams or numbers) and len(set(teams)) <= 1 and len(set(numbers)) <= 1
-        support = len(
-            {
-                f.frame_idx
-                for f in part
-                if f.number is not None
-                or (f.team_posterior is not None and f.team_posterior[0] != f.team_posterior[1])
-            }
-        )
-        parts.append(
-            (
-                support,
-                consistent,
-                teams[0] if teams and len(set(teams)) == 1 else None,
-                numbers[0] if numbers and len(set(numbers)) == 1 else None,
-            )
-        )
-    return tuple(parts)
-
-
-@dataclass(frozen=True)
-class NumberSideEvidence:
-    """Strong jersey-number votes on one side of a proposed cut."""
-
-    support: int
-    dominant: int | None
-    numbers: tuple[int, ...]
-
-
-def number_side_evidence(
-    frames: tuple[FrameConsistency, ...],
-    left: int,
-    right: int,
-    policy: SwitchPolicy,
-) -> tuple[NumberSideEvidence, NumberSideEvidence]:
-    """Scan both whole sides of a cut for strong jersey-number votes.
-
-    ``support`` counts legible readings at or above the policy confidence, and
-    ``dominant`` is the strict majority number.  Unlike
-    :func:`boundary_side_support`, this scans the whole side, so a number that
-    returns after the cut is visible and the cut can be rejected as an
-    oscillation rather than accepted on the adjacent conflict run alone.
-    """
-    split = next(i for i, f in enumerate(frames) if f.frame_idx == right)
-    sides = []
-    for part in (frames[:split], frames[split:]):
-        strong = [
-            f.number
-            for f in part
-            if f.number is not None
-            and (f.number_confidence or 0) >= policy.consistency_min_number_confidence
-        ]
-        votes = Counter(strong)
-        sides.append(
-            NumberSideEvidence(
-                len(strong),
-                _dominant(votes, policy),
-                tuple(sorted(votes)),
-            )
-        )
-    return sides[0], sides[1]
-
-
-def number_evidence_prefilter(
-    numbers: Mapping[int, JerseyNumberPrediction],
-    policy: SwitchPolicy,
-) -> dict[str, Any]:
-    """Whether per-observation colour/number analysis is worth running.
-
-    The garment/colour pass is the expensive part of consistency analysis.  A
-    segment can only support a number-class cut when at least two distinct
-    strong numbers each have ``min_side_number_support`` frames.  When that is
-    not true the caller returns ``unchanged`` without constructing a single
-    garment observation.
-    """
-    counts = Counter(
-        prediction.number
-        for prediction in numbers.values()
-        if prediction.number is not None
-        and prediction.legible
-        and confidence(prediction.confidence) >= policy.consistency_min_number_confidence
-    )
-    qualifying = {
-        number: count for number, count in counts.items() if count >= policy.min_side_number_support
-    }
-    return {
-        "status": "run" if len(qualifying) >= 2 else "skipped",
-        "reason": "prefilter_run" if len(qualifying) >= 2 else "prefilter_skipped",
-        "distinct_numbers": len(counts),
-        "qualifying_numbers": len(qualifying),
-        "counts": {str(number): count for number, count in sorted(counts.items())},
-        "min_frames": policy.min_side_number_support,
-    }
-
-
-def neutral_consistency_result(segment: TrackletSegment) -> ConsistencyResult:
-    """An all-unknown result for a segment that skipped the expensive pass."""
-    return ConsistencyResult(
-        frames=tuple(
-            FrameConsistency(o.frame_idx, None, None, None, None, None, None, False, ())
-            for o in segment.observations
-        ),
-        candidates=(),
-        conflict_count=0,
-        max_consecutive=0,
-        dominant_team=None,
-        dominant_number=None,
-    )
-
-
-def _cut_side_numbers(candidate: Any) -> tuple[int | None, int | None]:
-    """Adjacent-run number on each side of a candidate's boundary."""
-    frames = tuple(
-        FrameConsistency(**frame) for frame in candidate.evidence.get("consistency_frames", ())
-    )
-    if not frames:
-        return None, None
-    sides = boundary_side_support(frames, candidate.left_frame, candidate.right_frame)
-    return sides[0][3], sides[1][3]
-
-
-def _number_chain_qualifies(
-    first: SwitchDecision,
-    second: SwitchDecision,
-    policy: SwitchPolicy,
-) -> bool:
-    """Two number cuts may coexist only as a spaced, distinct A->B->C chain."""
-    a, b = _cut_side_numbers(first.candidate)
-    b_again, c = _cut_side_numbers(second.candidate)
-    if None in (a, b, b_again, c):
-        return False
-    if a == b or b_again == c:
-        return False
-    spacing = second.candidate.left_frame - first.candidate.right_frame
-    return spacing >= policy.min_cut_spacing_frames and a != c and b == b_again
-
-
-def _is_number_cut(decision: SwitchDecision) -> bool:
-    """A cut is number-class when both adjacent sides name a different jersey."""
-    left, right = _cut_side_numbers(decision.candidate)
-    return left is not None and right is not None and left != right
-
-
-def apply_segment_cut_cap(
-    decisions: tuple[SwitchDecision, ...],
-    policy: SwitchPolicy,
-) -> tuple[tuple[SwitchDecision, ...], dict[str, Any] | None]:
-    """Keep at most one number-class cut per source segment.
-
-    Two number cuts may coexist only when they are at least
-    ``min_cut_spacing_frames`` apart and form a distinct A->B->C chain.  Every
-    number cut beyond the limit is rewritten as a rejected decision so the
-    audit states exactly what was dropped and why.  The earliest cut wins
-    (ties broken by score), matching "keep the earliest / most stable one".
-    Team-colour cuts are not number-class and are not counted here.
-    """
-    accepted = [
-        decision
-        for decision in decisions
-        if decision.outcome == "accepted" and _is_number_cut(decision)
-    ]
-    if len(accepted) <= 1:
-        return decisions, None
-    ordered = sorted(accepted, key=lambda d: (d.candidate.left_frame, -d.candidate.score))
-    keep = [ordered[0]]
-    limit = 1
-    detail = "at most one number-class cut per source segment"
-    if len(ordered) == 2 and _number_chain_qualifies(ordered[0], ordered[1], policy):
-        keep = ordered
-        limit = 2
-        detail = f"two chained number cuts at least {policy.min_cut_spacing_frames} frames apart"
-    keep_ids = {id(decision) for decision in keep}
-    dropped = [decision for decision in ordered if id(decision) not in keep_ids]
-    dropped_ids = {id(decision) for decision in dropped}
-    effective = tuple(
-        replace(
-            decision,
-            outcome="rejected",
-            rule="segment_cut_cap",
-            reason=f"segment_cut_cap: kept {detail}",
-        )
-        if id(decision) in dropped_ids
-        else decision
-        for decision in decisions
-    )
-    report = {
-        "limit": limit,
-        "kept": [
-            [decision.candidate.left_frame, decision.candidate.right_frame] for decision in keep
-        ],
-        "dropped": [
-            {
-                "left": decision.candidate.left_frame,
-                "right": decision.candidate.right_frame,
-                "left_number": decision.candidate.evidence.get("left_number"),
-                "right_number": decision.candidate.evidence.get("right_number"),
-                "reason": detail,
-            }
-            for decision in dropped
-        ],
-    }
-    return effective, report
-
-
 def analyze_segment_consistency(
     segment: TrackletSegment,
     crops: Mapping[int, CropInput],
@@ -351,7 +99,7 @@ def analyze_segment_consistency(
     number_readings: Mapping[int, JerseyNumberPrediction] | None = None,
     policy: SwitchPolicy | None = None,
 ) -> ConsistencyResult:
-    """Return one evidence triple per observation and unaccepted cut proposals.
+    """Return per-observation evidence and conflict statistics, without decisions.
 
     Sparse crops/readings leave the other frames unknown. With a DriftScorer,
     crops must cover every observation, following its existing RGB protocol.
@@ -461,85 +209,19 @@ def analyze_segment_consistency(
         )
         longest = max(longest, consecutive)
     count = sum(f.conflict for f in evidence)
-    fraction_trigger = count >= policy.consistency_min_conflict_fraction * len(frames)
-    candidates = {}
-    if longest >= policy.consistency_min_conflict_frames or fraction_trigger:
-        start = 0
-        while start < len(frames):
-            if not evidence[start].conflict:
-                start += 1
-                continue
-            stop = start + 1
-            while stop < len(frames) and evidence[stop].conflict:
-                stop += 1
-            run = evidence[start:stop]
-            run_consecutive = streak = 1
-            for a, b in zip(run, run[1:]):
-                streak = streak + 1 if b.frame_idx == a.frame_idx + 1 else 1
-                run_consecutive = max(run_consecutive, streak)
-            if fraction_trigger or run_consecutive >= policy.consistency_min_conflict_frames:
-                semantic_run = any(
-                    "team_colour" in f.reasons or "jersey_number" in f.reasons for f in run
-                )
-                if policy.prefer_consistency_split and not semantic_run:
-                    # Drift-only conflicts are tracker evidence, not proof of a
-                    # person hand-off.  They may justify the separate head/tail
-                    # trim pass, never a split request that would defer the
-                    # whole segment.
-                    start = stop
-                    continue
-                boundaries = []
-                if start:
-                    boundaries.append((frames[start - 1], frames[start]))
-                if stop < len(frames):
-                    boundaries.append((frames[stop - 1], frames[stop]))
-                usable = bool(boundaries)
-                triggers = tuple(
-                    name
-                    for name, active in (
-                        (
-                            "consecutive_frames",
-                            run_consecutive >= policy.consistency_min_conflict_frames,
-                        ),
-                        ("conflict_fraction", fraction_trigger),
-                    )
-                    if active
-                )
-
-                def number_vote(part):
-                    return _dominant(
-                        Counter(f.number for f in part if f.number is not None), policy
-                    )
-
-                for left, right in boundaries or [(frames[0], frames[-1])]:
-                    left_side, right_side = (
-                        (evidence[:start], run)
-                        if start and right == frames[start]
-                        else (run, evidence[stop:])
-                    )
-                    sides = (
-                        boundary_side_support(tuple(evidence), left, right)
-                        if usable
-                        else ((0, False, None, None), (0, False, None, None))
-                    )
-                    candidates[left, right] = ConsistencyCandidate(
-                        left,
-                        right,
-                        tuple(f.frame_idx for f in run),
-                        max(len(f.reasons) for f in run),
-                        usable,
-                        triggers,
-                        tuple(evidence),
-                        number_vote(left_side),
-                        number_vote(right_side),
-                        sides[0][0],
-                        sides[1][0],
-                        sides[0][1],
-                        sides[1][1],
-                    )
-            start = stop
+    triggers = tuple(
+        name
+        for name, active in (
+            ("consecutive_frames", longest >= policy.consistency_min_conflict_frames),
+            (
+                "conflict_fraction",
+                bool(frames) and count >= policy.consistency_min_conflict_fraction * len(frames),
+            ),
+        )
+        if active
+    )
     return ConsistencyResult(
-        tuple(evidence), tuple(candidates.values()), count, longest, dominant_team, dominant_number
+        tuple(evidence), triggers, count, longest, dominant_team, dominant_number
     )
 
 
@@ -552,57 +234,16 @@ class ConsistencyContext:
     team_posteriors: Mapping[int, tuple[float, float]] | None = None
     number_readings: Mapping[int, JerseyNumberPrediction] | None = None
     jersey_extractor: Any = None
-    arbiter: SwitchArbiter = field(default_factory=SwitchArbiter)
+    policy: SwitchPolicy = field(default_factory=SwitchPolicy)
     audits: dict[str, dict[str, Any]] = field(default_factory=dict)
-    pending_segment_ids: set[str] = field(default_factory=set)
 
-    def apply(self, rows: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
-        from app.features.split import ChangePoint, split_track_observations
-
+    def analyze(self, rows: list[dict[str, Any]]) -> None:
+        """Record evidence for one source segment; never return replacement children."""
         segment = segment_from_rows(rows)
         frames = {o.frame_idx for o in segment.observations}
-        policy = self.arbiter.policy
 
         def subset(values):
             return {f: v for f, v in values.items() if f in frames} if values is not None else None
-
-        numbers = subset(self.number_readings)
-        prefilter: dict[str, Any] | None = None
-        if (
-            policy.prefer_consistency_split
-            and self.team_posteriors is None
-            and self.team_model is not None
-        ):
-            # Prefilter before any garment observation exists.  Building one
-            # garment per observation is the expensive part of this pass; a
-            # segment without two supported numbers cannot justify it.
-            if numbers is None and self.jersey_extractor is not None:
-                numbers = {}
-                for observation in segment.observations:
-                    crop = self.crops.get(observation.frame_idx)
-                    if crop is not None:
-                        numbers[observation.frame_idx] = self.jersey_extractor.extract(
-                            _body_rgb(crop)
-                        )
-            prefilter = number_evidence_prefilter(numbers or {}, policy)
-            if prefilter["status"] == "skipped":
-                self.audits[segment.segment_id] = {
-                    "version": "segment-consistency-v1",
-                    "source_segment_id": segment.segment_id,
-                    "status": "unchanged",
-                    "policy_sha256": policy.sha256(),
-                    "policy": policy.to_dict(),
-                    "evidence": asdict(neutral_consistency_result(segment)),
-                    "decisions": [],
-                    "children": [
-                        [
-                            segment.observations[0].frame_idx,
-                            segment.observations[-1].frame_idx,
-                        ]
-                    ],
-                    "prefilter": prefilter,
-                }
-                return [rows]
 
         result = analyze_segment_consistency(
             segment,
@@ -611,85 +252,15 @@ class ConsistencyContext:
             drift_scores=subset(self.drift),
             team_model=self.team_model,
             team_posteriors=subset(self.team_posteriors),
-            number_readings=numbers,
+            number_readings=subset(self.number_readings),
             jersey_extractor=self.jersey_extractor,
-            policy=policy,
+            policy=self.policy,
         )
-        decisions = self.arbiter.arbitrate(
-            split_candidate_from_consistency(
-                c, video_id=segment.video_id, track_id=segment.local_track_id, consistency_gate=True
-            )
-            for c in result.candidates
-        )
-        cut_cap = None
-        if policy.prefer_consistency_split:
-            decisions, cut_cap = apply_segment_cut_cap(decisions, policy)
-        status = "unchanged"
-        children = [rows]
-        accepted = [d for d in decisions if d.outcome == "accepted"]
-        pending = [d for d in decisions if d.outcome == "pending"]
-        if self.arbiter.policy.prefer_consistency_split:
-            if accepted:
-                cuts = [
-                    ChangePoint(
-                        c.left_frame,
-                        c.right_frame,
-                        c.left_frame,
-                        c.right_frame,
-                        0,
-                        0,
-                        0,
-                        0,
-                        0,
-                        reason="within_segment_consistency",
-                    )
-                    for c in (d.candidate for d in accepted)
-                ]
-                children = split_track_observations(rows, cuts)
-                status = "split"
-                # Unresolved evidence defers only the child that contains it;
-                # rejected edge/drift proposals never cancel a supported cut.
-                unresolved = {f for d in pending for f in d.candidate.evidence["conflict_frames"]}
-                for child in children:
-                    if any(r["frame_idx"] in unresolved for r in child):
-                        self.pending_segment_ids.add(segment_from_rows(child).segment_id)
-            elif pending:
-                status = "pending"
-                self.pending_segment_ids.add(segment.segment_id)
-        elif decisions and any(d.outcome != "accepted" for d in decisions):
-            status = "pending"
-            self.pending_segment_ids.add(segment.segment_id)
-        elif decisions:
-            cuts = [
-                ChangePoint(
-                    c.left_frame,
-                    c.right_frame,
-                    c.left_frame,
-                    c.right_frame,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    reason="within_segment_consistency",
-                )
-                for c in (d.candidate for d in accepted)
-            ]
-            children = split_track_observations(rows, cuts)
-            status = "split"
-        audit = {
-            "version": "segment-consistency-v1",
+        self.audits[segment.segment_id] = {
+            "version": "segment-consistency-v2-report-only",
             "source_segment_id": segment.segment_id,
-            "status": status,
-            "policy_sha256": self.arbiter.policy.sha256(),
-            "policy": self.arbiter.policy.to_dict(),
+            "status": "report_only",
+            "policy_sha256": self.policy.sha256(),
+            "policy": self.policy.to_dict(),
             "evidence": asdict(result),
-            "decisions": [asdict(d) for d in decisions],
-            "children": [[child[0]["frame_idx"], child[-1]["frame_idx"]] for child in children],
         }
-        if prefilter is not None:
-            audit["prefilter"] = prefilter
-        if cut_cap is not None:
-            audit["cut_cap"] = cut_cap
-        self.audits[segment.segment_id] = audit
-        return children

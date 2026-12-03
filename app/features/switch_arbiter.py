@@ -60,23 +60,18 @@ class SwitchPolicy:
     """The single L2 arbitration policy.  Kept free of annotations and data paths."""
 
     name: str = "l2-canonical"
-    version: str = "2026-12-02-number-evidence-hardening"
+    version: str = "2026-12-03-consistency-report-only"
     min_split_score: float = 1.0
     min_merge_score: float = 0.8
     min_side_appearance_cosine: float = 0.30
     min_number_support: int = 2
     min_number_source: float = 0.5
-    min_consistency_support: int = 2
-    prefer_consistency_split: bool = False
-    min_side_semantic_support: int = 2
-    min_side_number_support: int = 3
     consistency_min_conflict_frames: int = 2
     consistency_min_conflict_fraction: float = 0.30
     consistency_drift_threshold: float = 0.75
     consistency_max_team_distance: float = 0.50
     consistency_min_number_confidence: float = 0.80
     consistency_min_dominant_support: int = 2
-    min_cut_spacing_frames: int = 200
     physical_teleport_max_gap_frames: int = 2
     physical_teleport_min_distance_px: float = 240.0
     physical_teleport_max_distance_px: float = 420.0
@@ -207,152 +202,6 @@ class SwitchArbiter:
                 f"physical_{kind}",
                 f"{kind} jump gap={gap}f, distance={distance:.1f}px, iou={iou:.2f}",
             )
-        if candidate.sources == ("consistency",) and evidence.get("consistency_gate"):
-            # Recount raw frame evidence using this policy, rather than trusting
-            # producer flags or scores calculated under a different policy.
-            frames = evidence.get("consistency_frames", ())
-            conflict_frames = set(evidence.get("conflict_frames", ()))
-            count = longest = consecutive = support = 0
-            previous = None
-            for frame in frames:
-                drift = frame.get("drift")
-                distance = frame.get("team_distance")
-                streams = sum(
-                    (
-                        drift is not None and drift >= self.policy.consistency_drift_threshold,
-                        distance is not None
-                        and distance > self.policy.consistency_max_team_distance,
-                        frame.get("number_conflict") is True
-                        and (frame.get("number_confidence") or 0)
-                        >= self.policy.consistency_min_number_confidence,
-                    )
-                )
-                conflict = streams > 0
-                count += conflict
-                idx = frame["frame_idx"]
-                consecutive = consecutive + 1 if conflict and previous == idx - 1 else int(conflict)
-                longest = max(longest, consecutive)
-                previous = idx
-                if idx in conflict_frames:
-                    support = max(support, streams)
-            sustained = bool(frames) and (
-                longest >= self.policy.consistency_min_conflict_frames
-                or count >= self.policy.consistency_min_conflict_fraction * len(frames)
-            )
-            accepted = (
-                not same_number
-                and sustained
-                and evidence.get("consistency_boundary_usable", False)
-                and support >= self.policy.min_consistency_support
-                and candidate.score >= self.policy.min_split_score
-            )
-            outcome: SwitchOutcome = "accepted" if accepted else "pending"
-            side_reason = ""
-            if self.policy.prefer_consistency_split:
-                from app.features.segment_consistency import (
-                    FrameConsistency,
-                    boundary_side_support,
-                    number_side_evidence,
-                )
-
-                raw = tuple(FrameConsistency(**frame) for frame in frames)
-                run = tuple(f for f in raw if f.frame_idx in conflict_frames)
-                semantic = any(
-                    (
-                        f.team_distance is not None
-                        and f.team_distance > self.policy.consistency_max_team_distance
-                    )
-                    or (
-                        f.number_conflict is True
-                        and (f.number_confidence or 0)
-                        >= self.policy.consistency_min_number_confidence
-                    )
-                    for f in run
-                )
-                internal = bool(raw and conflict_frames) and (
-                    min(conflict_frames) > raw[0].frame_idx
-                    and max(conflict_frames) < raw[-1].frame_idx
-                )
-                left_numbers, right_numbers = number_side_evidence(
-                    raw, candidate.left_frame, candidate.right_frame, self.policy
-                )
-                shared_numbers = sorted(set(left_numbers.numbers) & set(right_numbers.numbers))
-                number_class = (
-                    left_number is not None
-                    and right_number is not None
-                    and left_number != right_number
-                ) or (
-                    left_numbers.dominant is not None
-                    and right_numbers.dominant is not None
-                    and left_numbers.dominant != right_numbers.dominant
-                )
-                if not semantic:
-                    # Drift alone is tracker evidence, not a person hand-off.
-                    # It may motivate head/tail trimming, never a split request.
-                    outcome = "rejected"
-                    side_reason = "drift_only_no_semantic_support; "
-                elif same_number:
-                    # The strict same-number veto survives the number evidence
-                    # hardening: one jersey cannot be two people.
-                    outcome = "pending"
-                    side_reason = "same_number_veto; "
-                elif shared_numbers:
-                    # A jersey number that returns on the other side of the cut
-                    # is an OCR oscillation, not a hand-off.  Hard-cutting it
-                    # would turn one jersey into several identities.
-                    outcome = "rejected"
-                    side_reason = (
-                        "number_oscillation_rejected: "
-                        f"numbers {shared_numbers} appear on both sides; "
-                    )
-                elif number_class and (
-                    min(left_numbers.support, right_numbers.support)
-                    < self.policy.min_side_number_support
-                ):
-                    # A number-class cut needs real votes on both sides.  Thin
-                    # evidence is rejected, not deferred: deferring would hold
-                    # the whole segment forever on a single noisy reading.
-                    outcome = "rejected"
-                    side_reason = (
-                        "insufficient_number_support: "
-                        f"{left_numbers.support}/{right_numbers.support} strong frames "
-                        f"< {self.policy.min_side_number_support}; "
-                    )
-                elif not internal:
-                    # A one-sided boundary is an edge conflict: trimming, not a
-                    # hard cut, is the only admissible action.
-                    outcome = "rejected"
-                    side_reason = "edge_conflict_needs_trim; "
-                elif evidence.get("consistency_boundary_usable", False):
-                    left, right = boundary_side_support(
-                        raw, candidate.left_frame, candidate.right_frame
-                    )
-                    different = any(
-                        a is not None and b is not None and a != b
-                        for a, b in zip(left[2:], right[2:], strict=True)
-                    )
-                    accepted = (
-                        not same_number
-                        and sustained
-                        and different
-                        and min(left[0], right[0]) >= self.policy.min_side_semantic_support
-                        and left[1]
-                        and right[1]
-                        and candidate.score >= self.policy.min_split_score
-                    )
-                    outcome = "accepted" if accepted else "pending"
-                    side_reason = (
-                        f"side_support={left[0]}/{right[0]}, self_consistent={left[1]}/{right[1]}; "
-                    )
-            return SwitchDecision(
-                candidate,
-                outcome,
-                "within_segment_consistency",
-                f"conflict_frames={count}/{len(frames)}, consecutive={longest}, "
-                f"support={support}, same_number={same_number}; "
-                f"{side_reason}"
-                "unaccepted consistency proposals defer the whole segment",
-            )
         if app_cos >= self.policy.min_side_appearance_cosine and role_separation:
             return SwitchDecision(
                 candidate,
@@ -478,40 +327,6 @@ class SwitchArbiter:
             "geometry_and_semantics",
             "spatially continuous and compatible with team/number evidence",
         )
-
-
-def split_candidate_from_consistency(
-    consistency: Any,
-    *,
-    video_id: str,
-    track_id: int,
-    consistency_gate: bool = False,
-) -> SwitchCandidate:
-    """Normalize a sustained within-segment conflict, retaining its support.
-
-    Support counts simultaneous independent streams (drift, colour, number),
-    not repeated copies of one colour vote. The producer has already applied
-    the two-consecutive-frames / 30%-of-observations proposal threshold.
-    """
-    return SwitchCandidate(
-        track_key=(str(video_id), int(track_id)),
-        left_frame=int(consistency.left_frame),
-        right_frame=int(consistency.right_frame),
-        kind="split",
-        sources=("consistency",),
-        score=float(consistency.support),
-        z={"consistency_support": float(consistency.support)},
-        evidence={
-            "consistency_gate": consistency_gate,
-            "consistency_frames": tuple(asdict(f) for f in consistency.frames),
-            "consistency_support": int(consistency.support),
-            "consistency_boundary_usable": bool(consistency.boundary_usable),
-            "conflict_frames": tuple(consistency.conflict_frames),
-            "consistency_triggers": tuple(consistency.triggers),
-            "left_number": consistency.left_number,
-            "right_number": consistency.right_number,
-        },
-    )
 
 
 def split_candidate_from_change_point(

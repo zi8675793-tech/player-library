@@ -72,16 +72,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--consistency-gate",
         action="store_true",
         help=(
-            "Opt-in within-segment consistency gate: arbitrate every split child "
-            "(including an uncut track) from drift/team/jersey evidence; default off"
-        ),
-    )
-    parser.add_argument(
-        "--prefer-consistency-split",
-        action="store_true",
-        help=(
-            "Prefer a supported interior consistency cut over whole-segment pending "
-            "(SwitchPolicy(prefer_consistency_split=True); implies strict switch policy)"
+            "Report-only consistency analysis of every source segment "
+            "(including an uncut track); persist drift/team/jersey audits; default off"
         ),
     )
     parser.add_argument(
@@ -231,7 +223,6 @@ def run(args: argparse.Namespace) -> None:
         "ocr_backend": args.ocr_backend,
         "strict_switch_policy": bool(args.strict_switch_policy),
         **({"consistency_gate": True} if args.consistency_gate else {}),
-        **({"prefer_consistency_split": True} if args.prefer_consistency_split else {}),
         "cross_clip_team_model": bool(args.cross_clip_team_model),
         "stitch_after_l1a": bool(args.stitch_after_l1a),
         **ocr_config,
@@ -381,13 +372,7 @@ def run(args: argparse.Namespace) -> None:
                 defer_identity_oscillation=args.defer_identity_oscillation,
                 team_model=team_model,
                 collect_semantics=args.cross_clip_team_model,
-                switch_policy=(
-                    SwitchPolicy(prefer_consistency_split=True)
-                    if args.prefer_consistency_split
-                    else SwitchPolicy()
-                    if args.strict_switch_policy
-                    else None
-                ),
+                switch_policy=SwitchPolicy() if args.strict_switch_policy else None,
                 consistency_gate=args.consistency_gate,
                 stitch_after_l1a=args.stitch_after_l1a,
                 number_timeline_extractor=number_timeline_jersey,

@@ -148,7 +148,6 @@ def _default_readers() -> dict[str, Any]:
 
     from app.features.appearance import current_track_aggregation
     from app.features.segment_trim import TrimContext
-    from app.features.switch_arbiter import SwitchPolicy
     from app.identity.decision_policy import current_policy
     from app.identity.matching import IncrementalMatcher
 
@@ -165,7 +164,6 @@ def _default_readers() -> dict[str, Any]:
         "stitch_after_l1a": lambda: load_clip["stitch_after_l1a"],
         "number_timeline_rescue": lambda: load_clip["number_timeline_extractor"] is not None,
         "consistency_gate": lambda: load_clip["consistency_gate"],
-        "prefer_consistency_split": lambda: SwitchPolicy().prefer_consistency_split,
         "state_aware_team_rules": lambda: IncrementalMatcher().state_aware_team_rules,
         "segment_trim": lambda: None if TrimContext.from_environment([]) is None else "configured",
         "decision_mode": lambda: current_policy().mode.value,
@@ -316,7 +314,6 @@ def test_named_equivalence_proof_exists(reference: str) -> None:
 ARM0_SWITCHES = {
     "PLAYER_LIBRARY_SEGMENT_TRIM_SCORES": None,
     "consistency_gate": False,
-    "prefer_consistency_split": False,
     "state_aware_team_rules": False,
     "cross_clip_team_model": True,
     "strict_switch_policy": True,
@@ -326,7 +323,6 @@ ARM1_SWITCHES = {
     **ARM0_SWITCHES,
     "PLAYER_LIBRARY_SEGMENT_TRIM_SCORES": "/dev/shm/phase1/drift/drift-scores.json",
     "consistency_gate": True,
-    "prefer_consistency_split": True,
 }
 
 
@@ -374,7 +370,6 @@ def test_manifest_switches_are_generated_from_entry_values() -> None:
     assert switches["gta_split"] is False
     assert switches["strict_switch_policy"] is True
     assert switches["consistency_gate"] is True
-    assert switches["prefer_consistency_split"] is False
     assert switches["role_team_admission"] is True
     assert switches["segment_trim"] is None
     assert switches["decision_mode"] == "legacy"

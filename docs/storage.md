@@ -1,6 +1,6 @@
 # SQLite 存储层规范
 
-> 状态：active｜更新：2026-12-01｜迁移至 017；表结构以 `app/storage/migrations/` 为准。
+> 状态：active｜更新：2026-12-03｜迁移至 017；表结构以 `app/storage/migrations/` 为准。
 
 本文档描述系统的业务持久化存储层。当前最新进展与基准见 [current-state.md](current-state.md)，整体架构见 [architecture.md](architecture.md)，流水线集成见 [pipeline.md](pipeline.md)。
 
@@ -239,3 +239,9 @@ CREATE INDEX IF NOT EXISTS idx_players_role ON players(match_id, json_extract(js
 注意：`dual_stream_segments` 仍是单视图增量表，未被改写；L0 台账是派生只读层，不替代增量事实表。
 
 LAL-162 的落库版本：revision 162 是原始双视图证据（角色/队别/场内全 UNKNOWN）；revision 163 是 L1b v2 标签写回的中间版；**revision 164 是当前 L1 标签版**（L1a v2 + L1b v4，写入 `scripts/write_l1_labels.py --base-revision 162 --revision 164`）。`read_segment_evidence` 默认读最新 revision，因此下游现在直接拿到带 L1 标签的证据包；复核旧版时必须显式传 `revision=162`。
+
+## 段内一致性报告的不可变审计（无新迁移）
+
+`bind_consistency_audits` 使用既有 `put_dual_stream_operation`，在调用方的证据事务中保存 `request_id=segment-consistency:<source_segment_id>`，payload 包含 `segment_consistency`，result 仅记录源段 ID 与 `status=report_only`。相同 payload 幂等，不同内容抛 `StorageConflict`；UPDATE/DELETE 由既有 dual-stream 触发器拒绝。审计不推进 revision、不写分段、归属、决策或资格元数据。入口挂载与事务位置见 [pipeline.md](pipeline.md) 阶段 2.6。
+
+报告版本升级为 `segment-consistency-v2-report-only`，旧版切分候选与 decisions 不写入新版审计。历史 `segment-consistency-v1` 行不迁移、不覆盖：若旧库同一源段已有不同内容的审计，重放明确冲突，需用新运行目录验证。

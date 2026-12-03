@@ -1,6 +1,6 @@
 # 项目当前状态
 
-> 状态：**active**｜更新：2026-12-02｜维护规则：只写"现在是什么"；历史进 [history/](history/current-state-archive-2026-11.md)，不改写。
+> 状态：**active**｜更新：2026-12-03｜维护规则：只写"现在是什么"；历史进 [history/](history/current-state-archive-2026-11.md)，不改写。
 > 文档总入口：[docs/README.md](README.md)。默认值以 [current-defaults.md](current-defaults.md) 为唯一来源。
 
 ---
@@ -96,6 +96,8 @@
 - **历史**：[history/](history/)
 
 ## 7. 最近变更
+
+- **12-03 段内一致性门恢复为只检验、只审计**：`--consistency-gate` 只计算逐帧 drift/队别/号码证据、冲突帧数、最长连续冲突与报告触发项；不再生成候选、切段、登记 pending 或改变 matcher 资格。删除 `prefer_consistency_split`、其仲裁分支、号码单调性/预筛/cap/链式切分路径和两入口 flag；全部实验臂同步删除该 flag。`split_track_observations` 先取得 gate-off 的源子段（沿用原 trim），逐段分析后原样返回；审计经 `bind_consistency_audits` 写入不可变 `workflow_operations`。缺 context、分析/审计挂载点或审计丢失均报错。冻结 test10-L2g2 234 段、MuPNIT `0021600457` 696 段各做双库 CPU 审计重放，segments/assignments/decisions 等表原始值逐字节相同，只分别增加 234/696 条审计；这是行为等价证明，不是模型重推或纯度验收。全量 **1881 passed, 17 skipped**；未跑 GPU，首次交付后按用户要求提交。产物与复现命令：`var/consistency-report-only/run-20261203T050826Z/handoff.txt`。本条取代下方 12-02 日志中一致性切分的现行语义，历史记录保留。
 
 - **12-02** **GSW–HOU 独立试跑运行中，效果待回传**：冻结 10 段（文件事件侧两队各 5，141 秒），独立数据目录；新增 `gswhou-arm1-fixed`（算法开关与 `arm1-fixed` 一致，只换片段清单），远程原生 MOTIP 10/10 完成、六项 preflight PASS；已启动单进程顺序摄入，随后统一 Phase A 建图库。查看器支持数据库路径与比赛 ID、只读打开、修复三态统计。用户要求一小时后自动拉回，新增独立远程顺序执行脚本与本机回传脚本，首次自动回传及 SQLite 在线备份已验证；完整结果须由 `returned/return-verification.json` 确认，不把运行准备当效果验收。见 [试跑记录](gswhou-pilot-20261202.md)。
 

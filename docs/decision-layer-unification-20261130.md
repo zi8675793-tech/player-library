@@ -142,6 +142,8 @@ class SwitchCandidate:
 - **stitch 后置**：`recover_short_overlaps` 从入口参数变成共用 `SwitchPolicy`，先跑 L1a 粗调色板，再允许并。所有入口用同一份 policy，禁止两个数据集从源头就不同。
 - 见证重定义：`independent_witnesses = 不同 clip 数`，或同 clip 内时间不重叠且 gap ≥3s 记 2；Track B 要 2 见证（新建）/3（已有图库），Track A（号码）要 1 见证 + 号码未占用。
 
+**实现边界（2026-12-03 恢复）**：段内一致性门只计算和记录逐帧冲突审计，不产候选、不新增切分、不把段送 pending，也不改归属决策。它不能成为第二个切换出口；`prefer_consistency_split` 及单调性/cap/链式切分路径已删除。冲突报告供后续复核使用，报告本身无权改变推理结果。
+
 ### 4.4 L3 评分
 
 $$

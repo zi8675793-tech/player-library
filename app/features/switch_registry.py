@@ -14,13 +14,9 @@ things:
 
 ``exposed=False`` means the engine has the switch but no entry can set it yet.
 ``validate_manifest_switches`` rejects any manifest that turns such a switch
-on, and rejects unknown keys outright.  The 2026-12-02 phase-1 arm1 manifest
-showed why that matters: it claimed ``consistency_gate`` and
-``prefer_consistency_split`` while the standard ingest constructed
-``SwitchPolicy()`` and never passed ``consistency_gate``; only an unmerged
-remote patch made them effective (see docs/non-reproducible-artifacts.md).
-Those two switches are exposed here only because the entry wiring now exists
-in this tree; remove the entry and the contract test goes red again.
+on, and rejects unknown keys outright. The consistency_gate entry wiring
+is exposed as report-only analysis; removed split-preference keys are unknown
+and cannot be claimed by a new manifest.
 
 Adding a switch: add a ``SwitchSpec`` here, keep the entry flag and the engine
 parameter in sync, and add a default reader to the contract test (the test
@@ -197,10 +193,10 @@ SWITCHES: tuple[SwitchSpec, ...] = (
             "tests/test_switch_arbiter.py::test_same_team_number_timeline_rescue_stays_pending",
         ),
     ),
-    # -- Engine-only switches: registered so a manifest cannot pretend ------
+    # -- Report-only analysis ---------------------------------------------
     SwitchSpec(
         name="consistency_gate",
-        description="Within-segment consistency proposals via ConsistencyContext.",
+        description="Report-only within-segment drift/team/jersey audits; no segmentation or decision changes.",
         kind="cli",
         default=False,
         engine_module="run_real_batches",
@@ -212,24 +208,11 @@ SWITCHES: tuple[SwitchSpec, ...] = (
         ),
         proofs=(
             "tests/test_segment_consistency.py::test_default_off_never_reads_context_and_is_byte_identical",
+            "tests/test_consistency_report_only.py::test_frozen_inputs_two_databases_only_add_consistency_audits",
+            "tests/test_segment_consistency.py::test_missing_analysis_or_audit_mount_is_an_error",
         ),
     ),
-    SwitchSpec(
-        name="prefer_consistency_split",
-        description="SwitchPolicy field preferring a supported interior consistency split.",
-        kind="cli",
-        default=False,
-        engine_module="app.features.switch_arbiter",
-        engine_symbol="SwitchPolicy",
-        engine_param="prefer_consistency_split",
-        entries=(
-            EntrySwitch("run_real_batches.py", flag="--prefer-consistency-split"),
-            EntrySwitch("scripts/ingest_lal_min_162.py", flag="--prefer-consistency-split"),
-        ),
-        proofs=(
-            "tests/test_consistency_split_preference.py::test_supported_internal_colour_run_splits_without_drift_or_ocr_and_conserves_rows",
-        ),
-    ),
+    # -- Engine-only switches: registered so a manifest cannot pretend ------
     SwitchSpec(
         name="state_aware_team_rules",
         description="State-aware team hard rules consuming L0 State/reliability.",

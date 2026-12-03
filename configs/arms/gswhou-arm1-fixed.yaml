@@ -29,7 +29,6 @@ entries:
       --defer-identity-oscillation: false
       --strict-switch-policy: true
       --consistency-gate: true
-      --prefer-consistency-split: true
       --cross-clip-team-model: true
       --stitch-after-l1a: true
       --number-timeline-rescue: false
@@ -43,7 +42,6 @@ entries:
       --strict-switch-policy: true
       --promote-pending-boundaries: false
       --consistency-gate: true
-      --prefer-consistency-split: true
       --no-role-team-admission: false
 expected_blocks:
   status: pending-remeasure

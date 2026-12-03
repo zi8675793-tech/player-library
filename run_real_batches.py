@@ -888,8 +888,8 @@ def _build_consistency_context(
 
     Drift scores come from ``PLAYER_LIBRARY_SEGMENT_TRIM_SCORES`` through the
     same validated loader as ``TrimContext.from_environment``; the team model
-    and jersey extractor are the instances already loaded for this run; the
-    arbiter is the one policy this run selected.
+    and jersey extractor are the instances already loaded for this run. Report
+    thresholds use the policy this run selected, without invoking arbitration.
     """
     from app.features.segment_consistency import ConsistencyContext
     from app.features.segment_trim import TrimContext
@@ -901,7 +901,7 @@ def _build_consistency_context(
         drift=drift,
         team_model=team_model,
         jersey_extractor=jersey_extractor,
-        arbiter=SwitchArbiter(policy),
+        policy=policy,
     )
     provenance = {
         "track_id": int(rows[0]["track_id"]),
@@ -923,6 +923,10 @@ def _consistency_audits(manifest: dict[str, Any]) -> dict[str, dict[str, Any]]:
             if previous is not None and previous != audit:
                 raise ValueError("Conflicting consistency audit for one segment")
             audits[segment_id] = audit
+    if manifest.get("consistency", {}).get("gate"):
+        expected = sum(track["audited_segments"] for track in manifest["consistency"]["tracks"])
+        if len(audits) != expected:
+            raise ValueError("Consistency audit mount missing from track_splits")
     return audits
 
 
@@ -1686,11 +1690,6 @@ def load_clip(
                 child_id = f"{clip}_{track}_{s0}"
                 if trim_context is not None and child_id in trim_context.pending_segment_ids:
                     role = "transition"
-                if (
-                    consistency_context is not None
-                    and child_id in consistency_context.pending_segment_ids
-                ):
-                    role = "transition"
                 subs_meta.append(
                     {
                         "start_frame": s0,
@@ -1739,13 +1738,7 @@ def load_clip(
                         "start_frame": s0,
                         "end_frame": s1,
                         "observation_count": len(sub),
-                        "role": (
-                            "transition"
-                            if child_id in consistency_context.pending_segment_ids
-                            else "side"
-                        ),
-                        # A split parent's audit stays on the track-level map; only
-                        # an undecided child carries its own audit entry.
+                        "role": "side",
                         **(
                             {"segment_consistency": consistency_context.audits[child_id]}
                             if child_id in consistency_context.audits
@@ -1773,9 +1766,6 @@ def load_clip(
                 }
             ]
         if consistency_inputs is not None:
-            consistency_inputs["pending_segment_ids"] = sorted(
-                consistency_context.pending_segment_ids
-            )
             consistency_inputs["audited_segments"] = len(consistency_context.audits)
             consistency_ledger.append(consistency_inputs)
 
@@ -2089,10 +2079,7 @@ def load_clip(
             "pending_boundary_buffer_frames": PENDING_BOUNDARY_BUFFER_FRAMES,
             "tracks": switch_ledger,
         }
-    prefer_consistency_split = bool(
-        switch_policy is not None and switch_policy.prefer_consistency_split
-    )
-    if consistency_gate or prefer_consistency_split:
+    if consistency_gate:
         policy = switch_policy or SwitchPolicy()
         drift_shas = sorted(
             {
@@ -2103,7 +2090,7 @@ def load_clip(
         )
         manifest["consistency"] = {
             "gate": consistency_gate,
-            "prefer_consistency_split": prefer_consistency_split,
+            "mode": "report_only",
             "policy": {
                 "name": policy.name,
                 "version": policy.version,
@@ -2452,17 +2439,10 @@ def run_inference_batches(
     strict_switch_policy: bool = False,
     promote_pending_boundaries: bool = False,
     consistency_gate: bool = False,
-    prefer_consistency_split: bool = False,
 ) -> Path:
     if promote_pending_boundaries and not strict_switch_policy:
         raise ValueError("--promote-pending-boundaries requires --strict-switch-policy")
-    switch_policy = (
-        SwitchPolicy(prefer_consistency_split=True)
-        if prefer_consistency_split
-        else SwitchPolicy()
-        if strict_switch_policy
-        else None
-    )
+    switch_policy = SwitchPolicy() if strict_switch_policy else None
     ocr_config = {}
     if ocr_backend == "ebqwen":
         validate_bf16_device(device)
@@ -2612,10 +2592,10 @@ def run_inference_batches(
                 {
                     "consistency": {
                         "gate": consistency_gate,
-                        "prefer_consistency_split": prefer_consistency_split,
+                        "mode": "report_only",
                     }
                 }
-                if consistency_gate or prefer_consistency_split
+                if consistency_gate
                 else {}
             ),
         },
@@ -2919,16 +2899,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--consistency-gate",
         action="store_true",
         help=(
-            "Opt-in within-segment consistency gate: arbitrate every split child "
-            "(including an uncut track) from drift/team/jersey evidence; default off"
-        ),
-    )
-    parser.add_argument(
-        "--prefer-consistency-split",
-        action="store_true",
-        help=(
-            "Prefer a supported interior consistency cut over whole-segment pending "
-            "(SwitchPolicy(prefer_consistency_split=True); implies strict switch policy)"
+            "Report-only consistency analysis of every source segment "
+            "(including an uncut track); persist drift/team/jersey audits; default off"
         ),
     )
     parser.add_argument(
@@ -2962,7 +2934,6 @@ def main():
         strict_switch_policy=args.strict_switch_policy,
         promote_pending_boundaries=args.promote_pending_boundaries,
         consistency_gate=args.consistency_gate,
-        prefer_consistency_split=args.prefer_consistency_split,
     )
     if arm_manifest is not None and isinstance(run_dir, Path):
         write_manifest(Path(run_dir) / "arm-manifest.json", arm_manifest)

@@ -1,15 +1,13 @@
 # Arm 1 (fixed): the strict L2 stack plus the within-segment consistency gate.
 #
-# This is the arm the 2026-12-02 phase-1 run claimed but could not set from the
-# entry: strict + cross-clip team model + post-L1a stitch + consistency gate +
-# consistency split preference.  The entry wiring now exists in this tree
-# (tests/test_consistency_entry_wiring.py), so the same switches are settable by
-# name instead of hand-written into a manifest.
+# Strict policy + cross-clip team model + post-L1a stitch; the consistency
+# gate only adds immutable drift/team/jersey audits. It never changes cuts or
+# matcher eligibility. Historical phase-1 numbers remain provisional.
 schema: arm-config-v1
 name: arm1-fixed
 description: >-
   Strict switch policy with cross-clip team model, post-L1a stitch, the
-  within-segment consistency gate and the consistency split preference.  Drift
+  report-only within-segment consistency gate.  Drift
   scores are supplied per run (not pinned here) and the number-timeline rescue
   stays off.
 clips: ["3", "6", "11", "20", "30", "37", "43", "50", "63", "68"]
@@ -33,7 +31,6 @@ entries:
       --defer-identity-oscillation: false
       --strict-switch-policy: true
       --consistency-gate: true
-      --prefer-consistency-split: true
       --cross-clip-team-model: true
       --stitch-after-l1a: true
       --number-timeline-rescue: false
@@ -47,7 +44,6 @@ entries:
       --strict-switch-policy: true
       --promote-pending-boundaries: false
       --consistency-gate: true
-      --prefer-consistency-split: true
       --no-role-team-admission: false
 expected_blocks:
   status: pending-remeasure

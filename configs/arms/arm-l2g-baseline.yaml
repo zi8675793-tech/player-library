@@ -9,8 +9,8 @@ schema: arm-config-v1
 name: arm-l2g-baseline
 description: >-
   L2g stack without any of the 2026-12-02 fixes: strict policy, cross-clip team
-  model and post-L1a stitch on; consistency gate, split preference and drift
-  trim off.  Same-session reference for arm1-fixed.
+  model and post-L1a stitch on; report-only consistency gate and drift trim off.
+  Same-session reference for arm1-fixed.
 clips: ["3", "6", "11", "20", "30", "37", "43", "50", "63", "68"]
 env:
   PLAYER_LIBRARY_DECISION_MODE: legacy
@@ -30,7 +30,6 @@ entries:
       --defer-identity-oscillation: false
       --strict-switch-policy: true
       --consistency-gate: false
-      --prefer-consistency-split: false
       --cross-clip-team-model: true
       --stitch-after-l1a: true
       --number-timeline-rescue: false
@@ -44,7 +43,6 @@ entries:
       --strict-switch-policy: true
       --promote-pending-boundaries: false
       --consistency-gate: false
-      --prefer-consistency-split: false
       --no-role-team-admission: false
 expected_blocks:
   status: pending-remeasure

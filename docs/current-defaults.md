@@ -122,23 +122,18 @@
 | 参数 | 当前值 | 来源 |
 |---|---|---|
 | `name` | `l2-canonical` | `app/features/switch_arbiter.py` |
-| `version` | `2026-12-02-number-evidence-hardening` | `app/features/switch_arbiter.py` |
+| `version` | `2026-12-03-consistency-report-only` | `app/features/switch_arbiter.py` |
 | `min_split_score` | 1 | `app/features/switch_arbiter.py` |
 | `min_merge_score` | 0.8 | `app/features/switch_arbiter.py` |
 | `min_side_appearance_cosine` | 0.3 | `app/features/switch_arbiter.py` |
 | `min_number_support` | 2 | `app/features/switch_arbiter.py` |
 | `min_number_source` | 0.5 | `app/features/switch_arbiter.py` |
-| `min_consistency_support` | 2 | `app/features/switch_arbiter.py` |
-| `prefer_consistency_split` | False | `app/features/switch_arbiter.py` |
-| `min_side_semantic_support` | 2 | `app/features/switch_arbiter.py` |
-| `min_side_number_support` | 3 | `app/features/switch_arbiter.py` |
 | `consistency_min_conflict_frames` | 2 | `app/features/switch_arbiter.py` |
 | `consistency_min_conflict_fraction` | 0.3 | `app/features/switch_arbiter.py` |
 | `consistency_drift_threshold` | 0.75 | `app/features/switch_arbiter.py` |
 | `consistency_max_team_distance` | 0.5 | `app/features/switch_arbiter.py` |
 | `consistency_min_number_confidence` | 0.8 | `app/features/switch_arbiter.py` |
 | `consistency_min_dominant_support` | 2 | `app/features/switch_arbiter.py` |
-| `min_cut_spacing_frames` | 200 | `app/features/switch_arbiter.py` |
 | `physical_teleport_max_gap_frames` | 2 | `app/features/switch_arbiter.py` |
 | `physical_teleport_min_distance_px` | 240 | `app/features/switch_arbiter.py` |
 | `physical_teleport_max_distance_px` | 420 | `app/features/switch_arbiter.py` |
@@ -150,7 +145,7 @@
 | `witness_min_gap_s` | 3 | `app/features/switch_arbiter.py` |
 | `allow_appearance_only_split` | False | `app/features/switch_arbiter.py` |
 | `allow_stitch_without_team` | False | `app/features/switch_arbiter.py` |
-| `policy_sha256` | `a05752500459b5ed24f89076ec1dd2e1d9e9916cca868dde0e45e42d86bfdf4c` | `app/features/switch_arbiter.py` |
+| `policy_sha256` | `93ca93ba8933917c2ff290edc7eafef2599dc1ef0f767e509f756aefe0e8bc18` | `app/features/switch_arbiter.py` |
 
 
 ## 7. 存储

@@ -1,14 +1,13 @@
 # Arm 2 (explore): arm1-fixed minus the within-segment consistency gate.
 #
-# One knob apart from arm1-fixed on both entries: the gate is off while strict
-# policy, the consistency split preference, the cross-clip team model and the
-# post-L1a stitch stay on.  This isolates whether the gate itself adds anything
-# to the split preference.  No four-tuple is expected until the arm is run.
+# The report-only gate is off; strict policy, cross-clip team model and
+# post-L1a stitch stay on. With identical frozen inputs and trim settings,
+# changing this gate only adds audit operations.
 schema: arm-config-v1
 name: arm2-explore
 description: >-
-  Gate ablation: strict policy, cross-clip team model, post-L1a stitch and the
-  consistency split preference, with the within-segment consistency gate off.
+  Gate ablation: strict policy, cross-clip team model and post-L1a stitch on;
+  report-only consistency audits off.
 clips: ["3", "6", "11", "20", "30", "37", "43", "50", "63", "68"]
 env:
   PLAYER_LIBRARY_DECISION_MODE: legacy
@@ -26,7 +25,6 @@ entries:
       --defer-identity-oscillation: false
       --strict-switch-policy: true
       --consistency-gate: false
-      --prefer-consistency-split: true
       --cross-clip-team-model: true
       --stitch-after-l1a: true
       --number-timeline-rescue: false
@@ -40,7 +38,6 @@ entries:
       --strict-switch-policy: true
       --promote-pending-boundaries: false
       --consistency-gate: false
-      --prefer-consistency-split: true
       --no-role-team-admission: false
 expected_blocks:
   status: exploratory

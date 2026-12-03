@@ -48,7 +48,6 @@ INGEST_FLAGS = {
     "--defer-identity-oscillation",
     "--strict-switch-policy",
     "--consistency-gate",
-    "--prefer-consistency-split",
     "--cross-clip-team-model",
     "--stitch-after-l1a",
     "--number-timeline-rescue",
@@ -62,7 +61,6 @@ BATCHES_FLAGS = {
     "--strict-switch-policy",
     "--promote-pending-boundaries",
     "--consistency-gate",
-    "--prefer-consistency-split",
     "--no-role-team-admission",
 }
 EXPECTED_FLAGS = {
@@ -79,7 +77,6 @@ BEHAVIOUR_DESTS = {
     "strict_switch_policy",
     "promote_pending_boundaries",
     "consistency_gate",
-    "prefer_consistency_split",
     "cross_clip_team_model",
     "stitch_after_l1a",
     "number_timeline_rescue",
@@ -153,13 +150,11 @@ def test_arm1_sets_exactly_the_strict_consistency_stack(script: str) -> None:
     )
     assert namespace.strict_switch_policy is True
     assert namespace.consistency_gate is True
-    assert namespace.prefer_consistency_split is True
     if script.endswith("ingest_lal_min_162.py"):
         assert namespace.cross_clip_team_model is True
         assert namespace.stitch_after_l1a is True
     assert manifest["switches"]["strict_switch_policy"] is True
     assert manifest["switches"]["consistency_gate"] is True
-    assert manifest["switches"]["prefer_consistency_split"] is True
 
 
 def test_arm2_is_the_gate_ablation_of_arm1() -> None:
@@ -170,7 +165,6 @@ def test_arm2_is_the_gate_ablation_of_arm1() -> None:
     assert arm1.consistency_gate is True
     assert arm2.consistency_gate is False
     assert arm2.strict_switch_policy is True
-    assert arm2.prefer_consistency_split is True
     assert arm2.cross_clip_team_model is True
     assert arm2.stitch_after_l1a is True
 

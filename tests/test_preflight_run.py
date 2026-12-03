@@ -26,7 +26,6 @@ def _pinned_batch_env(monkeypatch: pytest.MonkeyPatch) -> None:
 ARM0_SWITCHES: dict[str, Any] = {
     "PLAYER_LIBRARY_SEGMENT_TRIM_SCORES": None,
     "consistency_gate": False,
-    "prefer_consistency_split": False,
     "state_aware_team_rules": False,
     "cross_clip_team_model": True,
     "strict_switch_policy": True,
@@ -489,7 +488,6 @@ entries:
     flags:
       --strict-switch-policy: true
       --consistency-gate: false
-      --prefer-consistency-split: false
       --cross-clip-team-model: false
       --stitch-after-l1a: false
       --number-timeline-rescue: false
@@ -514,7 +512,6 @@ def test_arm_block_is_derived_from_the_arm_flags(tmp_path: Path, capsys) -> None
     assert receipt["switches"]["strict_switch_policy"] is True
     assert receipt["switches"]["decision_mode"] == "legacy"
     assert receipt["switches"]["segment_trim"] is None
-    assert receipt["switches"]["prefer_consistency_split"] is False
 
 
 def test_arm_and_switches_are_mutually_exclusive(tmp_path: Path, capsys) -> None:

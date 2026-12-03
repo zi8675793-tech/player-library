@@ -888,10 +888,10 @@ def split_track_observations(
         change_points: List of validated ChangePoint instances.
 
     Returns:
-        Non-empty child observation lists. The opt-in consistency gate applies
-        to every proposed child, including an uncut track. Its explicit context
-        records audits and pending IDs; the caller must register those IDs with
-        the matcher before assigning any children (as for trim_context).
+        Non-empty child observation lists. The opt-in consistency gate only
+        analyzes each source child, including an uncut track. It records audits
+        without changing children or matcher eligibility. Entry points persist
+        context.audits through bind_consistency_audits in their transaction.
         Without trim_context all rows are
         conserved. With it, only accepted-cut children have rejected head/tail
         rows removed; a wholly rejected child stays intact and is registered
@@ -901,8 +901,17 @@ def split_track_observations(
     if consistency_gate:
         if consistency_context is None:
             raise ValueError("consistency_gate requires an explicit consistency_context")
+        if not callable(getattr(consistency_context, "analyze", None)) or not isinstance(
+            getattr(consistency_context, "audits", None), dict
+        ):
+            raise ValueError("consistency_context requires analyze and audits mount points")
         proposed = split_track_observations(rows, change_points, trim_context=trim_context)
-        return [child for sub in proposed for child in consistency_context.apply(sub)]
+        for sub in proposed:
+            consistency_context.analyze(sub)
+            source_id = f"{sub[0]['video_id']}_{sub[0]['track_id']}_{sub[0]['frame_idx']}"
+            if source_id not in consistency_context.audits:
+                raise ValueError(f"Consistency audit mount missing for source segment {source_id}")
+        return proposed
 
     if not change_points:
         return [rows]

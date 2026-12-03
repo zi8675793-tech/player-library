@@ -1,6 +1,6 @@
 # 业务流水线与生命周期规范 (Pipeline Specification)
 
-> 状态：active｜更新：2026-12-02｜已知与代码不一致的流程见文末「已知流程缺陷」。
+> 状态：active｜更新：2026-12-03｜已知与代码不一致的流程见文末「已知流程缺陷」。
 
 本文档规范 `player-library` 端到端处理数据流的 8 个闭环阶段，明确各阶段的输入输出契约与执行逻辑。
 
@@ -105,6 +105,14 @@ uv run python scripts/preflight_run.py \
 * 每批用本批样本更新模型后复核全部已见段；只登记置信 ≥0.55 的球员队别，模型塌缩时清空队别并降置信。
 * 模型快照按 revision 写入 `dual_stream_match_team_model`，同批重放与跨批续跑的 A/B 语义保持稳定。
 
+### 阶段 2.6：段内一致性审计（report-only）
+
+`--consistency-gate` 是报告开关。`split_track_observations` 先按已有候选/仲裁结果和 trim 设置取得源子段，再对每段调用 `ConsistencyContext.analyze()`。保留逐帧 drift、队别后验及距离、号码冲突、冲突帧数与最长连续统计；返回的 children 与不开门时一致，不生成新候选、不切段、不登记 pending、不改变角色或匹配资格。
+
+两个入口收集 `context.audits`，通过 `bind_consistency_audits` 与该批机器证据在同一事务中写入 `workflow_operations`，沿用 trim 的不可变审计机制：同内容重放幂等、不同内容拒绝覆盖。批次入口由 `ConsistencyAuditExtractor` 在首次提取时绑定，摄入入口在证据写入事务中直接绑定。缺少 context、`analyze`/`audits` 挂载点或源段审计时立即报错，manifest 丢失审计也拒绝持久化。
+
+`prefer_consistency_split` 及其 CLI flag 已删除，旧键不能用于新的 arm/manifest。报告格式为 `segment-consistency-v2-report-only`，不含切分候选或仲裁 decisions；历史审计保持不可变。报告开关默认值见 [current-defaults.md](current-defaults.md)，切换仍遵守总体方案 §4.3 的号码时序主证据及 `SwitchArbiter` 唯一出口。
+
 ### 阶段 3：构建时空排他约束网络 (`Cannot-Link Engine`)
 * **核心定理**：$\forall \text{track}_A, \text{track}_B \in \text{Clip}_k$，若 $\exists \text{frame}_t$ 满足两者在同一视频源同一物理帧中同时存在，且空间边界框无完全重叠，则：
   $$\text{Dist}(\text{track}_A, \text{track}_B) = +\infty \quad (\text{Cannot-Link})$$
@@ -189,7 +197,7 @@ uv run python scripts/preflight_run.py \
 | `entries` | 每个入口（`scripts/ingest_lal_min_162.py`、`run_real_batches.py`）的**完整** flag 映射，包括所有关闭项 |
 | `expected_blocks` | 预期四元组/段数，`status` 为 `current-baseline` / `pending-remeasure` / `exploratory`，可为 `null` |
 
-当前三臂：`arm0`（canonical 行为）、`arm1-fixed`（strict + cross-clip 队伍模型 + post-L1a stitch + consistency gate + prefer consistency split）、`arm2-explore`（`arm1-fixed` 去掉 consistency gate 的单变量消融）。
+当前三臂：`arm0`（canonical 行为）、`arm1-fixed`（strict + cross-clip 队伍模型 + post-L1a stitch + report-only consistency gate）、`arm2-explore`（`arm1-fixed` 关闭报告开关；要证明仅该变量等价，还须冻结同一输入与 trim 设置）。
 
 未知顶层键、未知入口、未知参数、未在 `app/features/switch_registry.py` 登记的布尔开关、未登记的 env 变量、profile sha 不符都会在解析前报错；臂文件里出现 `switches:` 块会被明确拒绝。
 
